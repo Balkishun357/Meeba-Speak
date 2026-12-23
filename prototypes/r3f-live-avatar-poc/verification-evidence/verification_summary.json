@@ -1,0 +1,94 @@
+{
+  "browserVersion": "161.0.8219.4",
+  "consoleErrors": [],
+  "consoleLogs": [
+    "[info] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold",
+    "[warning] [.WebGL-0x35bc00316e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+  ],
+  "networkRequests": [
+    {
+      "url": "http://localhost:4173/",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "url": "http://localhost:4173/assets/index-HrrANiQv.css",
+      "status": 200,
+      "contentType": "text/css; charset=utf-8"
+    },
+    {
+      "url": "http://localhost:4173/assets/index-CG1ag4go.js",
+      "status": 200,
+      "contentType": "application/javascript; charset=utf-8"
+    },
+    {
+      "url": "http://localhost:4173/avatars/ai_coach.glb",
+      "status": 200,
+      "contentType": "model/gltf-binary"
+    }
+  ],
+  "webglInfo": null,
+  "characterVisible": true,
+  "framingCorrect": true,
+  "canvasNonBlank": true,
+  "animationsTested": {
+    "mouthOpen": true,
+    "mouthClosed": true,
+    "blink": true,
+    "thinking": true,
+    "listening": true,
+    "noFakeSpeechWithoutAudio": true
+  },
+  "audioTests": {
+    "enAudioPlaying": true,
+    "enLipSyncActive": true,
+    "interruptStopsSources": true,
+    "interruptClosesMouth": true,
+    "realWavPlayback": true,
+    "realWavLipSync": true,
+    "wavNaturalEndClosesMouth": true
+  },
+  "perfMetrics": {
+    "fps": 28,
+    "mem": {
+      "usedJSHeapSizeMb": 17.4,
+      "totalJSHeapSizeMb": 24.8
+    },
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)"
+  },
+  "screenshots": [
+    {
+      "name": "01_initial_character_render.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/01_initial_character_render.png"
+    },
+    {
+      "name": "02_facial_mouth_open.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/02_facial_mouth_open.png"
+    },
+    {
+      "name": "03_facial_blink_pulse.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/03_facial_blink_pulse.png"
+    },
+    {
+      "name": "04_state_thinking.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/04_state_thinking.png"
+    },
+    {
+      "name": "05_audio_lip_sync_en.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/05_audio_lip_sync_en.png"
+    },
+    {
+      "name": "06_audio_interrupted.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/06_audio_interrupted.png"
+    },
+    {
+      "name": "07_real_wav_playback_lipsync.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/07_real_wav_playback_lipsync.png"
+    },
+    {
+      "name": "08_mobile_viewport_pixel7.png",
+      "path": "/app/applet/prototypes/r3f-live-avatar-poc/verification-evidence/08_mobile_viewport_pixel7.png"
+    }
+  ]
+}

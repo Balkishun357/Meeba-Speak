@@ -1,0 +1,6 @@
+{
+  "name": "Meeba Speak",
+  "description": "Evidence-based Hindi-English bilingual Learner Intelligence Engine for understanding communication development of children aged 4–18.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

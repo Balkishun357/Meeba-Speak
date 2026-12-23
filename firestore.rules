@@ -1,0 +1,698 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAgeBand(band) {
+      return band in ['4-6', '7-9', '10-12', '13-15', '16-18'];
+    }
+
+    function isValidPreferredLanguage(lang) {
+      return lang in ['English', 'Hindi', 'Bilingual Hindi-English'];
+    }
+
+    function isValidSourceType(src) {
+      return src in ['ACTIVITY_EVIDENCE', 'PARENT_OBSERVATION'];
+    }
+
+    function isValidLanguageUsed(lang) {
+      return lang in ['English', 'Hindi', 'Mixed / Code-Switched'];
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidLearner(data, userId) {
+      return data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidAgeBand(data.ageBand) &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40 &&
+        isValidPreferredLanguage(data.preferredLanguage) &&
+        isOptionalString(data, 'bilingualBalanceNote', 500) &&
+        data.interests is list && data.interests.size() <= 12 &&
+          (data.interests.size() == 0 || data.interests[0] is string) &&
+        data.baselineSummary is string && data.baselineSummary.size() <= 1500 &&
+        isOptionalString(data, 'baselineContexts', 400) &&
+        isOptionalString(data, 'baselineListeningNote', 600) &&
+        isOptionalString(data, 'baselineComfortNote', 600) &&
+        data.evidenceCount is int && data.evidenceCount >= 0 && data.evidenceCount <= 10000 &&
+        data.reportCount is int && data.reportCount >= 0 && data.reportCount <= 10000 &&
+        isOptionalString(data, 'latestRecommendedLevel', 80) &&
+        isOptionalString(data, 'latestLearnerStage', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvidence(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        isValidSourceType(data.sourceType) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.context is string && data.context.size() >= 2 && data.context.size() <= 100 &&
+        isValidLanguageUsed(data.languageUsed) &&
+        data.observedFact is string && data.observedFact.size() >= 5 && data.observedFact.size() <= 1500 &&
+        isOptionalString(data, 'parentNote', 800) &&
+        isOptionalString(data, 'activityDateLabel', 60) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNextAssessment(nextObj) {
+      return nextObj is map &&
+        nextObj.keys().hasAll(['focusAreas', 'suggestedActivity', 'timeframe', 'languageMode']) &&
+        nextObj.keys().hasOnly(['focusAreas', 'suggestedActivity', 'timeframe', 'languageMode']) &&
+        nextObj.focusAreas is list && nextObj.focusAreas.size() <= 8 &&
+          (nextObj.focusAreas.size() == 0 || nextObj.focusAreas[0] is string) &&
+        nextObj.suggestedActivity is string && nextObj.suggestedActivity.size() <= 1000 &&
+        nextObj.timeframe is string && nextObj.timeframe.size() <= 120 &&
+        nextObj.languageMode is string && nextObj.languageMode.size() <= 120;
+    }
+
+    function isValidReport(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        data.learnerStage is string && data.learnerStage.size() >= 2 && data.learnerStage.size() <= 120 &&
+        data.recommendedLevel is string && data.recommendedLevel.size() >= 2 && data.recommendedLevel.size() <= 80 &&
+        data.recommendedLevelLabel is string && data.recommendedLevelLabel.size() >= 2 && data.recommendedLevelLabel.size() <= 140 &&
+        data.recommendedLevelRationale is string && data.recommendedLevelRationale.size() <= 1500 &&
+        isValidAgeBand(data.ageBandUsed) &&
+        data.evidenceCountUsed is int && data.evidenceCountUsed >= 0 && data.evidenceCountUsed <= 10000 &&
+        isOptionalString(data, 'previousReportId', 128) &&
+        data.selfComparisonNote is string && data.selfComparisonNote.size() <= 1500 &&
+        data.assumptionsAvoidedNote is string && data.assumptionsAvoidedNote.size() <= 1500 &&
+        data.demonstratedSkills is list && data.demonstratedSkills.size() <= 12 &&
+          (data.demonstratedSkills.size() == 0 || data.demonstratedSkills[0] is map) &&
+        data.practiceTargets is list && data.practiceTargets.size() <= 12 &&
+          (data.practiceTargets.size() == 0 || data.practiceTargets[0] is map) &&
+        data.evidenceGaps is list && data.evidenceGaps.size() <= 12 &&
+          (data.evidenceGaps.size() == 0 || data.evidenceGaps[0] is map) &&
+        isValidNextAssessment(data.nextAssessment) &&
+        data.guardrailPassed is bool &&
+        data.guardrailChecks is list && data.guardrailChecks.size() <= 10 &&
+          (data.guardrailChecks.size() == 0 || data.guardrailChecks[0] is string) &&
+        isOptionalString(data, 'modelUsed', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMissionDifficulty(diff) {
+      return diff in ['Gentle', 'Balanced', 'Stretch'];
+    }
+
+    function isValidRubricId(rubricId) {
+      return rubricId in [
+        'RUB-EE-01', 'RUB-EE-02', 'RUB-EE-03',
+        'RUB-SB-01', 'RUB-SB-02', 'RUB-SB-03',
+        'RUB-CV-01', 'RUB-CV-02', 'RUB-CV-03',
+        'RUB-ST-01', 'RUB-ST-02', 'RUB-ST-03',
+        'RUB-CC-01', 'RUB-CC-02', 'RUB-CC-03'
+      ];
+    }
+
+    function isValidMission(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        data.childAge is int && data.childAge >= 4 && data.childAge <= 18 &&
+        isValidAgeBand(data.ageBand) &&
+        data.learningAcademy is string && data.learningAcademy.size() >= 2 && data.learningAcademy.size() <= 100 &&
+        data.learningLevel is string && data.learningLevel.size() >= 2 && data.learningLevel.size() <= 100 &&
+        data.targetSkill is string && data.targetSkill.size() >= 2 && data.targetSkill.size() <= 100 &&
+        isValidMissionDifficulty(data.difficulty) &&
+        data.approvedActivityId is string && data.approvedActivityId.size() <= 40 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.instructions is string && data.instructions.size() >= 5 && data.instructions.size() <= 2000 &&
+        data.objective is string && data.objective.size() >= 5 && data.objective.size() <= 600 &&
+        data.guidingQuestions is list && data.guidingQuestions.size() <= 6 &&
+          (data.guidingQuestions.size() == 0 || data.guidingQuestions[0] is string) &&
+        data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 80 &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 120 &&
+        data.practiceTarget is string && data.practiceTarget.size() >= 4 && data.practiceTarget.size() <= 600 &&
+        isValidRubricId(data.rubricId) &&
+        data.optionalParentActivity is string && data.optionalParentActivity.size() <= 800 &&
+        data.completionCriteria is string && data.completionCriteria.size() >= 4 && data.completionCriteria.size() <= 600 &&
+        data.completed is bool &&
+        data.safetyPassed is bool &&
+        data.safetyChecks is list && data.safetyChecks.size() <= 10 &&
+          (data.safetyChecks.size() == 0 || data.safetyChecks[0] is string) &&
+        isOptionalString(data, 'modelUsed', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSpeechEvaluation(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        isOptionalString(data, 'missionId', 128) &&
+        isValidAgeBand(data.ageBand) &&
+        data.targetSkill is string && data.targetSkill.size() >= 2 && data.targetSkill.size() <= 100 &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 120 &&
+        isValidRubricId(data.rubricId) &&
+        data.activityInstructions is string && data.activityInstructions.size() <= 2000 &&
+        data.transcriptPreview is string && data.transcriptPreview.size() <= 3000 &&
+        data.audioFeaturesSummary is string && data.audioFeaturesSummary.size() <= 400 &&
+        data.scores is list && data.scores.size() == 8 &&
+          data.scores[0] is map &&
+        data.evidence is list && data.evidence.size() <= 16 &&
+          (data.evidence.size() == 0 || data.evidence[0] is map) &&
+        data.strengths is list && data.strengths.size() <= 8 &&
+          (data.strengths.size() == 0 || data.strengths[0] is string) &&
+        data.improvementTargets is list && data.improvementTargets.size() <= 2 &&
+          (data.improvementTargets.size() == 0 || data.improvementTargets[0] is map) &&
+        data.evaluationQuality is map &&
+        data.evaluationQuality.keys().hasAll([
+          'transcriptStatus', 'audioFeaturesStatus', 'evidenceSufficiency',
+          'possibleTranscriptErrors', 'missingEvidenceNotes', 'rubricId', 'guardrailNotes'
+        ]) &&
+        data.evaluationQuality.keys().hasOnly([
+          'transcriptStatus', 'audioFeaturesStatus', 'evidenceSufficiency',
+          'possibleTranscriptErrors', 'missingEvidenceNotes', 'rubricId', 'guardrailNotes'
+        ]) &&
+        data.guardrailPassed is bool &&
+        data.guardrailChecks is list && data.guardrailChecks.size() <= 10 &&
+          (data.guardrailChecks.size() == 0 || data.guardrailChecks[0] is string) &&
+        isOptionalString(data, 'modelUsed', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoachSession(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        isValidAgeBand(data.ageBand) &&
+        data.language is string && data.language.size() >= 2 && data.language.size() <= 120 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+        data.finalStage in ['CLOSURE', 'SAFETY_PAUSE'] &&
+        data.firstQuestion is string && data.firstQuestion.size() <= 300 &&
+        data.followUpQuestion is string && data.followUpQuestion.size() <= 300 &&
+        data.practiceSuggestion is string && data.practiceSuggestion.size() <= 400 &&
+        data.closureMessage is string && data.closureMessage.size() <= 400 &&
+        data.safetyEscalated is bool &&
+        data.guardrailPassed is bool &&
+        isOptionalString(data, 'modelUsed', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProgressReport(data, userId, learnerId) {
+      return data.userId == userId &&
+        data.learnerId == learnerId &&
+        isValidAgeBand(data.ageBandUsed) &&
+        data.assessmentsAnalyzedCount is int && data.assessmentsAnalyzedCount >= 0 && data.assessmentsAnalyzedCount <= 10000 &&
+        data.evaluationsAnalyzedCount is int && data.evaluationsAnalyzedCount >= 0 && data.evaluationsAnalyzedCount <= 10000 &&
+        data.completedActivitiesCount is int && data.completedActivitiesCount >= 0 && data.completedActivitiesCount <= 10000 &&
+        data.parentObservationsCount is int && data.parentObservationsCount >= 0 && data.parentObservationsCount <= 10000 &&
+        data.teacherObservationsIncluded is bool &&
+        data.overallLearningSummary is map &&
+        data.overallLearningSummary.keys().hasAll([
+          'summaryText', 'baselineComparison', 'participationVsMastery', 'parentReportPlainLanguage'
+        ]) &&
+        data.overallLearningSummary.keys().hasOnly([
+          'summaryText', 'baselineComparison', 'participationVsMastery', 'parentReportPlainLanguage'
+        ]) &&
+        data.skillTrends is list && data.skillTrends.size() <= 12 &&
+          (data.skillTrends.size() == 0 || data.skillTrends[0] is map) &&
+        data.evidenceQuality is map &&
+        data.evidenceQuality.keys().hasAll([
+          'overallRating', 'comparableRubricCount', 'rubricOrDifficultyChanges',
+          'participationCount', 'verifiedMasteryObservations',
+          'insufficientOrContradictoryNotes', 'teacherObservationsAuthorized'
+        ]) &&
+        data.evidenceQuality.keys().hasOnly([
+          'overallRating', 'comparableRubricCount', 'rubricOrDifficultyChanges',
+          'participationCount', 'verifiedMasteryObservations',
+          'insufficientOrContradictoryNotes', 'teacherObservationsAuthorized'
+        ]) &&
+        data.strengths is list && data.strengths.size() <= 10 &&
+          (data.strengths.size() == 0 || data.strengths[0] is string) &&
+        data.practicePriorities is list && data.practicePriorities.size() <= 8 &&
+          (data.practicePriorities.size() == 0 || data.practicePriorities[0] is map) &&
+        data.recommendedActivities is list && data.recommendedActivities.size() <= 8 &&
+          (data.recommendedActivities.size() == 0 || data.recommendedActivities[0] is map) &&
+        data.guardrailPassed is bool &&
+        data.guardrailChecks is list && data.guardrailChecks.size() <= 10 &&
+          (data.guardrailChecks.size() == 0 || data.guardrailChecks[0] is string) &&
+        isOptionalString(data, 'modelUsed', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSafetyAuditLog(data, userId) {
+      return data.userId == userId &&
+        isOptionalString(data, 'learnerId', 128) &&
+        data.sourceType in ['USER_INPUT', 'AI_CONTENT', 'TRANSCRIPT', 'ACTIVITY_INSTRUCTIONS'] &&
+        isValidAgeBand(data.ageBand) &&
+        data.action in ['ALLOW', 'REVISE', 'BLOCK', 'ESCALATE'] &&
+        data.severity in ['NONE', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+        (!( 'eventKind' in data ) || data.eventKind in ['ROUTINE_CHECK', 'ROUTINE_BLOCK', 'SAFEGUARDING_ESCALATION']) &&
+        isOptionalString(data, 'eventFingerprint', 80) &&
+        (!( 'notificationStatus' in data ) || data.notificationStatus in ['NOT_REQUIRED', 'IN_APP_PENDING', 'SENT', 'FAILED']) &&
+        (!( 'reviewStatus' in data ) || data.reviewStatus in ['NOT_REQUIRED', 'PENDING_REVIEW', 'ACKNOWLEDGED', 'DISMISSED']) &&
+        isOptionalString(data, 'reviewNote', 300) &&
+        (!( 'reviewedAt' in data ) || data.reviewedAt == null || isValidTimestamp(data.reviewedAt)) &&
+        (!( 'expireAt' in data ) || (data.expireAt is timestamp && data.expireAt >= data.createdAt && data.expireAt <= data.createdAt + duration.value(91, 'd'))) &&
+        data.detectedCategories is list && data.detectedCategories.size() <= 8 &&
+          (data.detectedCategories.size() == 0 || data.detectedCategories[0] is string) &&
+        data.requiresAdultReview is bool &&
+        data.adultSummary is string && data.adultSummary.size() <= 600 &&
+        data.recommendedNextStep is string && data.recommendedNextStep.size() <= 400 &&
+        isOptionalString(data, 'screenedBy', 100) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGuardianPreferences(data, userId) {
+      return data.userId == userId &&
+        data.safeguardingAlertsEnabled is bool &&
+        data.routineBlockSummaryEnabled is bool &&
+        data.aiProcessingConsentGranted is bool &&
+        data.consentPolicyVersion is string && data.consentPolicyVersion.size() >= 1 && data.consentPolicyVersion.size() <= 40 &&
+        (!( 'consentUpdatedAt' in data ) || data.consentUpdatedAt == null || isValidTimestamp(data.consentUpdatedAt)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotificationToken(data, userId, tokenHash) {
+      return data.userId == userId &&
+        data.tokenHash == tokenHash &&
+        tokenHash.matches('^[a-f0-9]{32,64}$') &&
+        data.token is string && data.token.size() >= 20 && data.token.size() <= 512 &&
+        data.platform in ['android'] &&
+        isOptionalString(data, 'appVersion', 40) &&
+        data.active is bool &&
+        isOptionalString(data, 'lastErrorCode', 80) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConsentRecord(data, userId) {
+      return data.userId == userId &&
+        data.action in ['GRANTED', 'REVOKED', 'UPDATED'] &&
+        data.scope is string && data.scope.size() >= 2 && data.scope.size() <= 80 &&
+        data.policyVersion is string && data.policyVersion.size() >= 1 && data.policyVersion.size() <= 40 &&
+        data.aiProcessingEnabled is bool &&
+        data.safeguardingAlertsEnabled is bool &&
+        isOptionalString(data, 'source', 60) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Learners Collection ---
+    match /users/{userId}/learners/{learnerId} {
+      allow get: if isOwner(userId) && isValidId(learnerId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(learnerId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'ageBand', 'grade', 'preferredLanguage',
+          'interests', 'baselineSummary', 'evidenceCount', 'reportCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'ageBand', 'grade', 'preferredLanguage',
+          'bilingualBalanceNote', 'interests', 'baselineSummary',
+          'baselineContexts', 'baselineListeningNote', 'baselineComfortNote',
+          'evidenceCount', 'reportCount', 'latestRecommendedLevel',
+          'latestLearnerStage', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidLearner(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(learnerId) &&
+        isValidLearner(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Profile details update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'ageBand', 'grade', 'preferredLanguage',
+            'bilingualBalanceNote', 'interests', 'baselineSummary',
+            'baselineContexts', 'baselineListeningNote', 'baselineComfortNote',
+            'updatedAt'
+          ]) ||
+          // Evidence counter sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'evidenceCount', 'updatedAt'
+          ]) ||
+          // Intelligence report summary & counter sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'reportCount', 'latestRecommendedLevel', 'latestLearnerStage', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(learnerId);
+
+      // --- Activity Evidence & Parent Observations Subcollection ---
+      match /evidence/{evidenceId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(evidenceId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(evidenceId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'sourceType', 'title', 'context',
+            'languageUsed', 'observedFact', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'sourceType', 'title', 'context',
+            'languageUsed', 'observedFact', 'parentNote', 'activityDateLabel',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidEvidence(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        allow update: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(evidenceId) &&
+          isValidEvidence(incoming(), userId, learnerId) &&
+          incoming().userId == existing().userId &&
+          incoming().learnerId == existing().learnerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceType', 'title', 'context', 'languageUsed',
+            'observedFact', 'parentNote', 'activityDateLabel', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(evidenceId);
+      }
+
+      // --- Immutable Longitudinal Intelligence Reports Subcollection ---
+      match /reports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(reportId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(reportId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'learnerStage', 'recommendedLevel',
+            'recommendedLevelLabel', 'recommendedLevelRationale', 'ageBandUsed',
+            'evidenceCountUsed', 'selfComparisonNote', 'assumptionsAvoidedNote',
+            'demonstratedSkills', 'practiceTargets', 'evidenceGaps',
+            'nextAssessment', 'guardrailPassed', 'guardrailChecks',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'learnerStage', 'recommendedLevel',
+            'recommendedLevelLabel', 'recommendedLevelRationale', 'ageBandUsed',
+            'evidenceCountUsed', 'previousReportId', 'selfComparisonNote',
+            'assumptionsAvoidedNote', 'demonstratedSkills', 'practiceTargets',
+            'evidenceGaps', 'nextAssessment', 'guardrailPassed', 'guardrailChecks',
+            'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidReport(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        // Reports are immutable historical records for self-referenced progress tracking.
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(reportId);
+      }
+
+      // --- Personalised Daily Speaking Missions Subcollection ---
+      match /missions/{missionId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(missionId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(missionId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'childAge', 'ageBand', 'learningAcademy',
+            'learningLevel', 'targetSkill', 'difficulty', 'approvedActivityId',
+            'title', 'instructions', 'objective', 'guidingQuestions', 'duration',
+            'language', 'practiceTarget', 'rubricId', 'optionalParentActivity',
+            'completionCriteria', 'completed', 'safetyPassed', 'safetyChecks',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'childAge', 'ageBand', 'learningAcademy',
+            'learningLevel', 'targetSkill', 'difficulty', 'approvedActivityId',
+            'title', 'instructions', 'objective', 'guidingQuestions', 'duration',
+            'language', 'practiceTarget', 'rubricId', 'optionalParentActivity',
+            'completionCriteria', 'completed', 'safetyPassed', 'safetyChecks',
+            'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMission(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        // Only completion status and updatedAt may be toggled after mission creation.
+        allow update: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(missionId) &&
+          isValidMission(incoming(), userId, learnerId) &&
+          incoming().userId == existing().userId &&
+          incoming().learnerId == existing().learnerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'completed', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(missionId);
+      }
+
+      // --- Immutable Evidence-Grounded Speech Evaluations Subcollection ---
+      match /evaluations/{evaluationId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(evaluationId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(evaluationId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'ageBand', 'targetSkill', 'language',
+            'rubricId', 'activityInstructions', 'transcriptPreview',
+            'audioFeaturesSummary', 'scores', 'evidence', 'strengths',
+            'improvementTargets', 'evaluationQuality', 'guardrailPassed',
+            'guardrailChecks', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'missionId', 'ageBand', 'targetSkill', 'language',
+            'rubricId', 'activityInstructions', 'transcriptPreview',
+            'audioFeaturesSummary', 'scores', 'evidence', 'strengths',
+            'improvementTargets', 'evaluationQuality', 'guardrailPassed',
+            'guardrailChecks', 'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidSpeechEvaluation(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        // Evaluations are immutable historical evidence records.
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(evaluationId);
+      }
+
+      // --- Short Privacy-First Speaking Coach Session Summaries ---
+      match /coachSessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(sessionId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(sessionId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'ageBand', 'language', 'topic',
+            'finalStage', 'firstQuestion', 'followUpQuestion',
+            'practiceSuggestion', 'closureMessage', 'safetyEscalated',
+            'guardrailPassed', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'ageBand', 'language', 'topic',
+            'finalStage', 'firstQuestion', 'followUpQuestion',
+            'practiceSuggestion', 'closureMessage', 'safetyEscalated',
+            'guardrailPassed', 'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidCoachSession(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(sessionId);
+      }
+
+      // --- Immutable Progress Intelligence Reports Subcollection ---
+      match /progressReports/{progressReportId} {
+        allow get: if isOwner(userId) && isValidId(learnerId) && isValidId(progressReportId);
+        allow list: if isOwner(userId) && isValidId(learnerId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(learnerId) &&
+          isValidId(progressReportId) &&
+          incoming().keys().hasAll([
+            'userId', 'learnerId', 'ageBandUsed', 'assessmentsAnalyzedCount',
+            'evaluationsAnalyzedCount', 'completedActivitiesCount',
+            'parentObservationsCount', 'teacherObservationsIncluded',
+            'overallLearningSummary', 'skillTrends', 'evidenceQuality',
+            'strengths', 'practicePriorities', 'recommendedActivities',
+            'guardrailPassed', 'guardrailChecks', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'learnerId', 'ageBandUsed', 'assessmentsAnalyzedCount',
+            'evaluationsAnalyzedCount', 'completedActivitiesCount',
+            'parentObservationsCount', 'teacherObservationsIncluded',
+            'overallLearningSummary', 'skillTrends', 'evidenceQuality',
+            'strengths', 'practicePriorities', 'recommendedActivities',
+            'guardrailPassed', 'guardrailChecks', 'modelUsed',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidProgressReport(incoming(), userId, learnerId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/learners/$(learnerId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(learnerId) && isValidId(progressReportId);
+      }
+    }
+
+    // --- Privacy-First Child Safety Guard Audit Logs ---
+    match /users/{userId}/safetyAuditLogs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(logId) &&
+        incoming().keys().hasAll([
+          'userId', 'sourceType', 'ageBand', 'action', 'severity',
+          'detectedCategories', 'requiresAdultReview', 'adultSummary',
+          'recommendedNextStep', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'learnerId', 'sourceType', 'ageBand', 'action', 'severity',
+          'eventKind', 'eventFingerprint', 'notificationStatus', 'reviewStatus',
+          'reviewNote', 'reviewedAt', 'expireAt',
+          'detectedCategories', 'requiresAdultReview', 'adultSummary',
+          'recommendedNextStep', 'screenedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSafetyAuditLog(incoming(), userId);
+
+      // Only authorised adult review metadata may be updated; core safety decision fields stay immutable.
+      allow update: if isOwner(userId) &&
+        isValidId(logId) &&
+        isValidSafetyAuditLog(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'reviewStatus', 'reviewNote', 'reviewedAt', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+
+    // --- Guardian-Only Notification & Consent Preferences ---
+    match /users/{userId}/guardianSettings/{settingId} {
+      allow get: if isOwner(userId) && settingId == 'preferences';
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        settingId == 'preferences' &&
+        incoming().keys().hasAll([
+          'userId', 'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
+          'aiProcessingConsentGranted', 'consentPolicyVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
+          'aiProcessingConsentGranted', 'consentPolicyVersion', 'consentUpdatedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidGuardianPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        settingId == 'preferences' &&
+        isValidGuardianPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
+          'aiProcessingConsentGranted', 'consentPolicyVersion',
+          'consentUpdatedAt', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && settingId == 'preferences';
+    }
+
+    // --- Guardian-Scoped FCM Notification Tokens ---
+    match /users/{userId}/notificationTokens/{tokenHash} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(tokenHash) &&
+        incoming().keys().hasAll([
+          'userId', 'tokenHash', 'token', 'platform', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'tokenHash', 'token', 'platform', 'appVersion',
+          'active', 'lastErrorCode', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidNotificationToken(incoming(), userId, tokenHash);
+
+      allow update: if isOwner(userId) &&
+        isValidId(tokenHash) &&
+        isValidNotificationToken(incoming(), userId, tokenHash) &&
+        incoming().userId == existing().userId &&
+        incoming().tokenHash == existing().tokenHash &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'token', 'appVersion', 'active', 'lastErrorCode', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(tokenHash);
+    }
+
+    // --- Immutable Consent Lifecycle Audit History ---
+    match /users/{userId}/consentRecords/{recordId} {
+      allow get: if isOwner(userId) && isValidId(recordId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(recordId) &&
+        incoming().keys().hasAll([
+          'userId', 'action', 'scope', 'policyVersion',
+          'aiProcessingEnabled', 'safeguardingAlertsEnabled',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'action', 'scope', 'policyVersion',
+          'aiProcessingEnabled', 'safeguardingAlertsEnabled',
+          'source', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidConsentRecord(incoming(), userId);
+
+      // Consent audit records are immutable.
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(recordId);
+    }
+  }
+}

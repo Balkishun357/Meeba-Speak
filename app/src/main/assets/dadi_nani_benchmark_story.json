@@ -1,0 +1,85 @@
+{
+  "benchmark_version": "2026-12-phase8.1-v1",
+  "title": "The Singing Lantern of Neem Courtyard",
+  "title_hi": "नीम के आँगन की गाती लालटेन",
+  "narrator": "DADI",
+  "characters": [
+    "Dadi",
+    "Meera",
+    "Golu the Wise Rabbit",
+    "Chintu the Firefly"
+  ],
+  "notes": "Identical 7-beat emotional story in Hindi, English, and Hinglish for real-audio comparison across Gemini TTS, Sarvam AI, ElevenLabs, and Android Fallback TTS. Actual human native-speaker listening review is required.",
+  "beats": [
+    {
+      "beat_id": "01_warm_intro",
+      "emotion": "WARM_OPENING",
+      "speaker": "Dadi",
+      "speaker_type": "NARRATOR",
+      "direction": "Warm, loving grandmother invitation at dusk; soft smile in voice; unhurried breath pause.",
+      "text_en": "Come sit close by the neem tree, little one. The evening jasmine has opened, and Dadi has a very special story tucked inside her memory just for you.",
+      "text_hi": "आओ मेरे बच्चों, नीम के पेड़ के पास बैठो। शाम का मोगरा खिल उठा है और दादी के पास तुम्हारे लिए एक बहुत प्यारी कहानी है।",
+      "text_hinglish": "Aao mere bacchon, neem tree ke paas baitho. Shaam ka mogra khil utha hai aur Dadi ke paas tumhare liye ek bahut pyaari story hai."
+    },
+    {
+      "beat_id": "02_happy_conversation",
+      "emotion": "HAPPY",
+      "speaker": "Meera",
+      "speaker_type": "CHARACTER",
+      "direction": "Bright, joyful young child voice, warm everyday smile, never shrill.",
+      "text_en": "'Look, Golu!' laughed Meera as she held up her brass paper-boat. 'If we float it before dinner, maybe the frogs will clap for us!'",
+      "text_hi": "'देखो गोलू!' मीरा ख़ुशी से हँसते हुए बोली। 'अगर हम इस कागज़ की नाव को अभी तैराएँ, तो शायद मेंढक भी हमारे लिए ताली बजाएँ!'",
+      "text_hinglish": "'Dekho Golu!' Meera khushi se hass kar boli. 'Agar hum yeh paper boat abhi float karein, toh shayad frogs bhi hamare liye clap karein!'"
+    },
+    {
+      "beat_id": "03_magical_discovery",
+      "emotion": "WONDER",
+      "speaker": "Dadi",
+      "speaker_type": "NARRATOR",
+      "direction": "Soft awe and gentle wonder, slightly slower pace, light airy lift on golden light.",
+      "text_en": "Just then, beneath the silver lotus leaf, an old clay lantern flickered awake and spilled soft golden ripples across the entire pond.",
+      "text_hi": "तभी चाँदी जैसे कमल के पत्ते के नीचे एक पुरानी मिट्टी की लालटेन चमक उठी और पूरे तालाब पर सुनहरी लहरें फैल गईं।",
+      "text_hinglish": "Tabhi silver lotus leaf ke neeche ek purani mitti ki lantern chamak uthi aur poore pond par golden ripples phail gayin."
+    },
+    {
+      "beat_id": "04_gentle_suspense",
+      "emotion": "SUSPENSE",
+      "speaker": "Dadi",
+      "speaker_type": "NARRATOR",
+      "direction": "Hushed anticipation, slightly slower with a reflective pause — cozy mystery, never frightening.",
+      "text_en": "The courtyard grew completely still. One tap... two taps... came from inside the glowing lantern. Meera and Golu leaned closer and held their breath.",
+      "text_hi": "आँगन में बिल्कुल सन्नाटा छा गया। लालटेन के भीतर से हल्की सी खट... खट... आवाज़ आई। मीरा और गोलू साँस रोके धीरे से पास झुके।",
+      "text_hinglish": "Courtyard mein bilkul silence chha gaya. Lantern ke andar se halki si knock... knock... sound aayi. Meera aur Golu breath rok kar dheere se paas jhuke."
+    },
+    {
+      "beat_id": "05_funny_dialogue",
+      "emotion": "FUNNY",
+      "speaker": "Chintu the Firefly",
+      "speaker_type": "CHARACTER",
+      "direction": "Light playful twinkle, tiny humorous voice with warm amusement.",
+      "text_en": "Out popped Chintu the firefly wearing a crooked leaf hat. 'Excuse me! Has anyone seen my left slipper? I only parked it behind that marigold!'",
+      "text_hi": "अंदर से टेढ़ी पत्ती की टोपी पहने जुगनू चिंटू उछलकर बोला, 'माफ़ कीजिए! क्या किसी ने मेरी बाईं चप्पल देखी? मैंने अभी गेंदे के फूल के पीछे ही रखी थी!'",
+      "text_hinglish": "Andar se tedhi leaf cap pehne firefly Chintu uchhal kar bola, 'Excuse me! Kya kisi ne meri left slipper dekhi? Maine abhi marigold ke peeche park ki thi!'"
+    },
+    {
+      "beat_id": "06_gentle_emotional",
+      "emotion": "GENTLE_SAD",
+      "speaker": "Golu the Wise Rabbit",
+      "speaker_type": "CHARACTER",
+      "direction": "Soft, empathetic, comforting warmth, slower cadence with tender breath.",
+      "text_en": "Chintu sighed softly, 'Everyone rushed past today because my light is small.' Golu placed a gentle paw beside him. 'Small lights are the ones that guide friends home.'",
+      "text_hi": "चिंटू ने धीमे से कहा, 'मेरी रोशनी छोटी है, इसलिए आज सब आगे निकल गए।' गोलू ने प्यार से कहा, 'छोटी रोशनी ही अपनों को घर का रास्ता दिखाती है।'",
+      "text_hinglish": "Chintu ne softly kaha, 'Meri light chhoti hai, isliye aaj sab aage nikal gaye.' Golu ne pyaar se kaha, 'Chhoti light hi apnon ko ghar ka raasta dikhati hai.'"
+    },
+    {
+      "beat_id": "07_meaningful_ending",
+      "emotion": "WARM_ENDING",
+      "speaker": "Dadi",
+      "speaker_type": "NARRATOR",
+      "direction": "Unhurried warm settling closure, reassuring love, gentle trailing pause.",
+      "text_en": "So remember, dear child — you do not need to be the loudest voice in the courtyard to shine. Speak kindly, listen deeply, and your light will always reach the heart.",
+      "text_hi": "इसलिए याद रखना मेरे बच्चे — चमकने के लिए सबसे तेज़ आवाज़ होना ज़रूरी नहीं। प्यार से बोलो, ध्यान से सुनो, और तुम्हारी रोशनी हमेशा दिलों तक पहुँचेगी।",
+      "text_hinglish": "Isliye yaad rakhna mere bacche — shine karne ke liye sabse loud voice zaroori nahi. Kindness se bolo, dhyaan se suno, aur tumhari light hamesha dilon tak pahunchegi."
+    }
+  ]
+}

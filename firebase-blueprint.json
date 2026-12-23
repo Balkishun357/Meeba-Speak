@@ -1,0 +1,388 @@
+{
+  "entities": {
+    "LearnerProfile": {
+      "title": "LearnerProfile",
+      "description": "Parent or educator authored communication profile for a child aged 4-18. Never stores clinical diagnoses or AI-generated labels.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Short first name or nickname (1-60 chars)." },
+        "ageBand": {
+          "type": "string",
+          "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"],
+          "description": "Age-specific curriculum band."
+        },
+        "grade": { "type": "string", "description": "School grade label (e.g. Pre-K, Grade 3, Grade 10)." },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["English", "Hindi", "Bilingual Hindi-English"],
+          "description": "Preferred communication language context."
+        },
+        "bilingualBalanceNote": { "type": "string", "description": "Optional note on Hindi-English usage across home and school." },
+        "interests": { "type": "array", "description": "Bounded list (max 12) of learner interests." },
+        "baselineSummary": { "type": "string", "description": "Observed baseline communication notes (no diagnosis)." },
+        "baselineContexts": { "type": "string", "description": "Optional settings where baseline was observed." },
+        "baselineListeningNote": { "type": "string", "description": "Optional observed listening behaviors." },
+        "baselineComfortNote": { "type": "string", "description": "Optional note on comfortable speaking situations." },
+        "evidenceCount": { "type": "integer", "description": "Total logged activity evidence and parent observations." },
+        "reportCount": { "type": "integer", "description": "Total generated Learner Intelligence Engine reports." },
+        "latestRecommendedLevel": { "type": "string", "description": "Most recent curriculum level code." },
+        "latestLearnerStage": { "type": "string", "description": "Most recent learner stage label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "ageBand",
+        "grade",
+        "preferredLanguage",
+        "interests",
+        "baselineSummary",
+        "evidenceCount",
+        "reportCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EvidenceEntry": {
+      "title": "EvidenceEntry",
+      "description": "Individual activity evidence or parent observation logged chronologically for self-referenced growth tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "sourceType": {
+          "type": "string",
+          "enum": ["ACTIVITY_EVIDENCE", "PARENT_OBSERVATION"],
+          "description": "Distinguishes structured activity evidence from parent observation."
+        },
+        "title": { "type": "string", "description": "Short entry title." },
+        "context": { "type": "string", "description": "Setting such as Home, Classroom, Storytelling, or Group Discussion." },
+        "languageUsed": {
+          "type": "string",
+          "enum": ["English", "Hindi", "Mixed / Code-Switched"],
+          "description": "Language observed during this communication moment."
+        },
+        "observedFact": { "type": "string", "description": "Strictly observed facts without assumptions or labels." },
+        "parentNote": { "type": "string", "description": "Optional additional context note." },
+        "activityDateLabel": { "type": "string", "description": "Optional human-readable date label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "sourceType",
+        "title",
+        "context",
+        "languageUsed",
+        "observedFact",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IntelligenceReport": {
+      "title": "IntelligenceReport",
+      "description": "Validated longitudinal Learner Intelligence Engine assessment using native Firestore maps and lists.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "learnerStage": { "type": "string", "description": "Age-appropriate communication stage." },
+        "recommendedLevel": { "type": "string", "description": "Curriculum level code." },
+        "recommendedLevelLabel": { "type": "string", "description": "Human-readable level title." },
+        "recommendedLevelRationale": { "type": "string", "description": "Self-referenced rationale grounded in observed evidence." },
+        "ageBandUsed": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "evidenceCountUsed": { "type": "integer", "description": "Number of evidence entries supplied to the engine." },
+        "previousReportId": { "type": "string", "description": "Optional prior report ID used for self-comparison." },
+        "selfComparisonNote": { "type": "string", "description": "Comparison strictly against this learner's own previous evidence." },
+        "assumptionsAvoidedNote": { "type": "string", "description": "How observed facts were separated from assumptions." },
+        "demonstratedSkills": { "type": "array", "description": "List of verified observed skill maps (max 12)." },
+        "practiceTargets": { "type": "array", "description": "List of age-appropriate learning objective maps (max 12)." },
+        "evidenceGaps": { "type": "array", "description": "List of missing-evidence areas kept unknown (max 12)." },
+        "nextAssessment": { "type": "object", "description": "Structured next assessment plan map." },
+        "guardrailPassed": { "type": "boolean", "description": "Whether automated non-diagnostic and non-labeling checks passed." },
+        "guardrailChecks": { "type": "array", "description": "List of passed guardrail check labels (max 10)." },
+        "modelUsed": { "type": "string", "description": "Gemini model identifier used for generation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "learnerStage",
+        "recommendedLevel",
+        "recommendedLevelLabel",
+        "recommendedLevelRationale",
+        "ageBandUsed",
+        "evidenceCountUsed",
+        "selfComparisonNote",
+        "assumptionsAvoidedNote",
+        "demonstratedSkills",
+        "practiceTargets",
+        "evidenceGaps",
+        "nextAssessment",
+        "guardrailPassed",
+        "guardrailChecks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyMission": {
+      "title": "DailyMission",
+      "description": "Personalised speaking mission grounded in an approved Meeba Speak curriculum activity and rubric.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "childAge": { "type": "integer", "description": "Learner age (4-18)." },
+        "ageBand": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "learningAcademy": { "type": "string", "description": "Selected Meeba Speak learning academy." },
+        "learningLevel": { "type": "string", "description": "Curriculum level code or label." },
+        "targetSkill": { "type": "string", "description": "Target speaking skill." },
+        "difficulty": { "type": "string", "enum": ["Gentle", "Balanced", "Stretch"] },
+        "approvedActivityId": { "type": "string", "description": "Approved curriculum activity identifier." },
+        "title": { "type": "string", "description": "Child-friendly mission title." },
+        "instructions": { "type": "string", "description": "Step-by-step achievable speaking task." },
+        "objective": { "type": "string", "description": "Age-appropriate learning objective." },
+        "guidingQuestions": { "type": "array", "description": "3 to 5 guiding questions (bounded max 6)." },
+        "duration": { "type": "string", "description": "Low screen-time duration label." },
+        "language": { "type": "string", "description": "Language mode for the mission." },
+        "practiceTarget": { "type": "string", "description": "One measurable learning target." },
+        "rubricId": { "type": "string", "description": "Approved curriculum rubric ID." },
+        "optionalParentActivity": { "type": "string", "description": "Optional brief parent follow-up activity." },
+        "completionCriteria": { "type": "string", "description": "Supportive observable completion criteria." },
+        "completed": { "type": "boolean", "description": "Whether the child has completed the mission." },
+        "safetyPassed": { "type": "boolean", "description": "Whether safety and curriculum checks passed." },
+        "safetyChecks": { "type": "array", "description": "List of verified safety check labels." },
+        "modelUsed": { "type": "string", "description": "Gemini model identifier used for generation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "childAge",
+        "ageBand",
+        "learningAcademy",
+        "learningLevel",
+        "targetSkill",
+        "difficulty",
+        "approvedActivityId",
+        "title",
+        "instructions",
+        "objective",
+        "guidingQuestions",
+        "duration",
+        "language",
+        "practiceTarget",
+        "rubricId",
+        "optionalParentActivity",
+        "completionCriteria",
+        "completed",
+        "safetyPassed",
+        "safetyChecks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpeechEvaluation": {
+      "title": "SpeechEvaluation",
+      "description": "Immutable, evidence-grounded 8-dimension speech evaluation using age-specific curriculum rubrics and explicit insufficient-evidence markers.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "missionId": { "type": "string", "description": "Optional DailyMission ID evaluated." },
+        "ageBand": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "targetSkill": { "type": "string", "description": "Target speaking skill evaluated." },
+        "language": { "type": "string", "description": "Preferred or observed language context." },
+        "rubricId": { "type": "string", "description": "Approved curriculum rubric ID." },
+        "activityInstructions": { "type": "string", "description": "Prompt or mission instructions." },
+        "transcriptPreview": { "type": "string", "description": "Bounded transcript text submitted for evaluation." },
+        "audioFeaturesSummary": { "type": "string", "description": "Summary of extracted audio features or UNAVAILABLE." },
+        "scores": { "type": "array", "description": "8-dimension evaluation score maps (nullable score when insufficient evidence)." },
+        "evidence": { "type": "array", "description": "Observed quotes, audio features, or transcript artifact notes." },
+        "strengths": { "type": "array", "description": "Observed communication strengths." },
+        "improvementTargets": { "type": "array", "description": "At most 2 actionable improvement targets." },
+        "evaluationQuality": { "type": "object", "description": "Transcript/audio status, sufficiency, ASR artifact notes, and missing evidence." },
+        "guardrailPassed": { "type": "boolean", "description": "Whether automated safety and anti-fabrication checks passed." },
+        "guardrailChecks": { "type": "array", "description": "List of verified guardrail checks." },
+        "modelUsed": { "type": "string", "description": "Gemini model identifier used." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "ageBand",
+        "targetSkill",
+        "language",
+        "rubricId",
+        "activityInstructions",
+        "transcriptPreview",
+        "audioFeaturesSummary",
+        "scores",
+        "evidence",
+        "strengths",
+        "improvementTargets",
+        "evaluationQuality",
+        "guardrailPassed",
+        "guardrailChecks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoachSession": {
+      "title": "CoachSession",
+      "description": "Short, privacy-first Speaking Coach practice summary (stores prompts and offline tip without retaining personal child replies).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "ageBand": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "language": { "type": "string", "description": "Language mode used in practice." },
+        "topic": { "type": "string", "description": "Short friendly practice topic." },
+        "finalStage": { "type": "string", "enum": ["CLOSURE", "SAFETY_PAUSE"] },
+        "firstQuestion": { "type": "string", "description": "First coach question asked." },
+        "followUpQuestion": { "type": "string", "description": "Optional follow-up question." },
+        "practiceSuggestion": { "type": "string", "description": "Offline practice tip for real-world speaking." },
+        "closureMessage": { "type": "string", "description": "Warm closing note." },
+        "safetyEscalated": { "type": "boolean", "description": "Whether session paused to direct child to a trusted adult." },
+        "guardrailPassed": { "type": "boolean", "description": "Whether coach outputs passed safety guardrails." },
+        "modelUsed": { "type": "string", "description": "Gemini model or safety-guard identifier." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "ageBand",
+        "language",
+        "topic",
+        "finalStage",
+        "firstQuestion",
+        "followUpQuestion",
+        "practiceSuggestion",
+        "closureMessage",
+        "safetyEscalated",
+        "guardrailPassed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgressReport": {
+      "title": "ProgressReport",
+      "description": "Immutable longitudinal Progress Intelligence Engine report synthesizing verified learning history, distinguishing participation from mastery, accounting for rubric/difficulty changes, and excluding unauthorized teacher input.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "learnerId": { "type": "string", "description": "Parent learner document ID." },
+        "ageBandUsed": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "assessmentsAnalyzedCount": { "type": "integer" },
+        "evaluationsAnalyzedCount": { "type": "integer" },
+        "completedActivitiesCount": { "type": "integer" },
+        "parentObservationsCount": { "type": "integer" },
+        "teacherObservationsIncluded": { "type": "boolean" },
+        "overallLearningSummary": { "type": "object" },
+        "skillTrends": { "type": "array" },
+        "evidenceQuality": { "type": "object" },
+        "strengths": { "type": "array" },
+        "practicePriorities": { "type": "array" },
+        "recommendedActivities": { "type": "array" },
+        "guardrailPassed": { "type": "boolean" },
+        "guardrailChecks": { "type": "array" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "learnerId",
+        "ageBandUsed",
+        "assessmentsAnalyzedCount",
+        "evaluationsAnalyzedCount",
+        "completedActivitiesCount",
+        "parentObservationsCount",
+        "teacherObservationsIncluded",
+        "overallLearningSummary",
+        "skillTrends",
+        "evidenceQuality",
+        "strengths",
+        "practicePriorities",
+        "recommendedActivities",
+        "guardrailPassed",
+        "guardrailChecks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SafetyAuditLog": {
+      "title": "SafetyAuditLog",
+      "description": "Immutable, privacy-first Child Safety Guard moderation decision log. Never stores raw unsafe/crisis text, private contact details, or internal safety rules.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["USER_INPUT", "AI_CONTENT", "TRANSCRIPT", "ACTIVITY_INSTRUCTIONS"] },
+        "ageBand": { "type": "string", "enum": ["4-6", "7-9", "10-12", "13-15", "16-18"] },
+        "action": { "type": "string", "enum": ["ALLOW", "REVISE", "BLOCK", "ESCALATE"] },
+        "severity": { "type": "string", "enum": ["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+        "detectedCategories": { "type": "array" },
+        "requiresAdultReview": { "type": "boolean" },
+        "adultSummary": { "type": "string" },
+        "recommendedNextStep": { "type": "string" },
+        "screenedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "sourceType",
+        "ageBand",
+        "action",
+        "severity",
+        "detectedCategories",
+        "requiresAdultReview",
+        "adultSummary",
+        "recommendedNextStep",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/learners/{learnerId}": {
+      "schema": { "$ref": "#/entities/LearnerProfile" },
+      "description": "Private learner communication profiles owned by the authenticated parent or educator."
+    },
+    "/users/{userId}/learners/{learnerId}/evidence/{evidenceId}": {
+      "schema": { "$ref": "#/entities/EvidenceEntry" },
+      "description": "Chronological activity evidence and parent observations for a specific learner."
+    },
+    "/users/{userId}/learners/{learnerId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/IntelligenceReport" },
+      "description": "Immutable validated Learner Intelligence Engine reports stored longitudinally."
+    },
+    "/users/{userId}/learners/{learnerId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/DailyMission" },
+      "description": "Personalised daily speaking missions grounded in approved curriculum activities."
+    },
+    "/users/{userId}/learners/{learnerId}/evaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/SpeechEvaluation" },
+      "description": "Immutable evidence-grounded speech evaluations for a learner."
+    },
+    "/users/{userId}/learners/{learnerId}/coachSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CoachSession" },
+      "description": "Short privacy-first Speaking Coach session summaries."
+    },
+    "/users/{userId}/learners/{learnerId}/progressReports/{progressReportId}": {
+      "schema": { "$ref": "#/entities/ProgressReport" },
+      "description": "Immutable longitudinal Progress Intelligence Engine reports for a learner."
+    },
+    "/users/{userId}/safetyAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SafetyAuditLog" },
+      "description": "Immutable, privacy-first Child Safety Guard moderation decisions."
+    }
+  }
+}

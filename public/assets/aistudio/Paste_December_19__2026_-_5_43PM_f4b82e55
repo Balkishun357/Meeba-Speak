@@ -1,0 +1,1081 @@
+# MEEBA SPEAK — CHILD UI REDESIGN MASTER IMPLEMENTATION PROMPT
+## Age-Adaptive Visual Design System for Little Speakers and Young Speakers
+
+**Product:** Meeba Speak  
+**Tagline:** Every Child Has a Voice.  
+**Company:** Inteligrator Technologies Pvt Ltd  
+**Platform:** Android Native  
+**Technology:** Kotlin, Jetpack Compose, Material 3, Firebase  
+**Target:** Children aged 4–18 in India  
+**Primary UI redesign focus:** Little Speakers (4–6) and Young Speakers (7–10)
+
+---
+
+# 1. YOUR ROLE
+
+Act as a senior Android UI/UX architect, children's product designer, design-system engineer, Kotlin Jetpack Compose specialist and accessibility expert.
+
+You are working on the existing Meeba Speak Android project.
+
+You must inspect and modify the actual source code in the current workspace.
+
+This is an existing application with working authentication, learner profiles, Firebase integration, speaking missions, AI coaching, speech recording, assessment, progress, rewards and child safety functionality.
+
+Do not create a new application.
+
+Do not replace the existing architecture.
+
+Do not rebuild working backend functionality.
+
+Your responsibility is to transform the child-facing interface into a visually rich, engaging, modern and age-adaptive public-speaking learning experience.
+
+# 2. PRODUCT OBJECTIVE
+
+Meeba Speak is an AI-powered Public Speaking and Communication Development Platform.
+
+It is NOT a storytelling application, mathematics application or generic educational content application.
+
+The primary objective is to help children:
+
+- Speak clearly.
+- Express their thoughts.
+- Develop vocabulary.
+- Improve fluency.
+- Organise their ideas.
+- Communicate effectively.
+- Participate in conversations.
+- Tell meaningful stories.
+- Present ideas confidently.
+- Participate in discussions and debates.
+- Develop public-speaking abilities.
+
+All visual design and content hierarchy must reinforce this objective.
+
+Story World remains a supporting learning module, not the primary product experience.
+
+# 3. DESIGN REFERENCE
+
+Use the user-provided three-screen children's educational app reference image as the main visual direction.
+
+Reproduce its design principles, not its subject content.
+
+The reference demonstrates:
+
+- Rounded, friendly typography.
+- Expressive 3D cartoon characters.
+- Attractive child-friendly illustrations.
+- Colourful iconography.
+- Soft pastel backgrounds.
+- Rounded cards.
+- Large interactive elements.
+- Visual progress indicators.
+- Sticker-like rewards.
+- Attractive achievement banners.
+- Simple bottom navigation.
+- Strong visual hierarchy.
+- Spacious layouts.
+- Friendly and approachable interactions.
+
+Adapt these elements specifically to public speaking and communication learning.
+
+Do not copy another product's branding, characters, artwork or exact screen layouts.
+
+Meeba Speak must have its own identity.
+
+# 4. FIRST: AUDIT THE EXISTING PROJECT
+
+Before changing any code, inspect the current workspace.
+
+Important files:
+
+### Application navigation
+`app/src/main/java/com/example/MainActivity.kt`
+
+### Existing child screens
+- `app/src/main/java/com/example/ui/screens/ChildHomeScreen.kt`
+- `app/src/main/java/com/example/ui/screens/ChildLearnScreen.kt`
+- `app/src/main/java/com/example/ui/screens/SpeakingStudioScreen.kt`
+- `app/src/main/java/com/example/ui/screens/ChildProgressScreen.kt`
+- `app/src/main/java/com/example/ui/screens/ChildRewardsScreen.kt`
+
+### Additional relevant screens
+- `ChildMissionPlayerScreen.kt`
+- `DailyMissionScreen.kt`
+- `MissionDetailScreen.kt`
+- `SpeakingFeedbackScreen.kt`
+- `SpeakingCoachScreen.kt`
+- `RolePlaySessionScreen.kt`
+- `StoryWorldScreen.kt`
+- `SpeakInRealLifeScreen.kt`
+- `ParentHubScreen.kt`
+
+### Existing components
+`app/src/main/java/com/example/ui/components/MeebaComponents.kt`
+
+### Existing theme
+- `app/src/main/java/com/example/ui/theme/Color.kt`
+- `app/src/main/java/com/example/ui/theme/Theme.kt`
+- `app/src/main/java/com/example/ui/theme/Type.kt`
+
+### Age configuration
+- `app/src/main/java/com/example/data/CurriculumStageConfig.kt`
+- `app/src/main/java/com/example/data/LearnerModels.kt`
+
+### Existing assets
+Inspect:
+
+`app/src/main/res/drawable/`
+
+`app/src/main/res/font/`
+
+### Dependencies
+Inspect:
+
+`app/build.gradle.kts`
+
+Document:
+1. Existing reusable UI components.
+2. Existing visual assets.
+3. Existing age-adaptive logic.
+4. Existing navigation.
+5. Existing screen functionality.
+6. Current design inconsistencies.
+7. Files requiring modification.
+8. Files that should remain unchanged.
+
+Do not create duplicate implementations of existing components.
+
+# 5. ESTABLISH THE MEEBA SPEAK DESIGN SYSTEM
+
+Create a central reusable design system.
+
+Suggested package:
+
+`app/src/main/java/com/example/ui/designsystem/`
+
+Suggested files:
+
+- `MeebaDesignTokens.kt`
+- `MeebaAgeTheme.kt`
+- `MeebaCards.kt`
+- `MeebaButtons.kt`
+- `MeebaTypography.kt`
+- `MeebaIllustrations.kt`
+- `MeebaProgressComponents.kt`
+- `MeebaNavigationComponents.kt`
+- `MeebaStickers.kt`
+
+Use existing components where suitable.
+
+Avoid unnecessary file proliferation.
+
+## 5.1 Colour palette
+
+Use a cheerful, modern pastel palette inspired by the reference.
+
+Suggested colours:
+
+| Token | Colour |
+|---|---|
+| Playful Purple | #8B70E8 |
+| Meeba Teal | #27B9AA |
+| Warm Coral | #FFAD82 |
+| Sunshine Yellow | #FFD66B |
+| Soft Blue | #B9DDF9 |
+| Lavender | #F5EFFF |
+| Warm Background | #FFF9F3 |
+| Soft White | #FFFFFF |
+| Main Text | #27313C |
+
+Use:
+- Purple for selected navigation, highlights and achievements.
+- Teal for primary speaking actions.
+- Coral for playful actions and emphasis.
+- Yellow for stars, rewards and milestones.
+- Blue for informational elements.
+- Warm cream or white for backgrounds.
+
+Avoid applying every colour to every card.
+
+Maintain visual consistency.
+
+Preserve readable text contrast.
+
+## 5.2 Typography
+
+Use the existing fonts wherever appropriate.
+
+Available font assets include:
+
+- Fredoka.
+- Nunito.
+- Plus Jakarta Sans.
+- Fraunces.
+- JetBrains Mono.
+
+Preferred direction:
+
+**Little Speakers**
+- Fredoka for short English headings where supported.
+- Large, friendly rounded text.
+- Nunito for readable English body text.
+
+**Young Speakers**
+- Nunito for body text and controls.
+- Fredoka for friendly headings and short highlights.
+- More structured typography.
+
+Important multilingual requirement:
+
+Hindi and Devanagari text must render correctly.
+
+Do not assume Fredoka or Nunito contains complete Devanagari glyph coverage.
+
+Use a reliable Android Devanagari font fallback or a properly licensed Devanagari font asset.
+
+Verify:
+- Hindi text.
+- English text.
+- Hinglish text.
+- Mixed Hindi-English sentences.
+- Text wrapping.
+- Font scaling.
+- Accessibility scaling.
+
+Suggested baseline typography:
+
+| Element | Little Speakers | Young Speakers |
+|---|---:|---:|
+| Main heading | 26–30sp | 23–27sp |
+| Card heading | 21–24sp | 18–21sp |
+| Body | 18–22sp | 16–19sp |
+| Button | 18–22sp | 16–19sp |
+| Supporting label | 14–16sp | 13–15sp |
+
+These are starting values. Validate actual layouts on physical-sized Android screens.
+
+# 6. CHILD AGE-ADAPTIVE DESIGN
+
+The two younger age groups must have visibly different interfaces.
+
+They should share the Meeba Speak brand identity without being identical.
+
+## A. LITTLE SPEAKERS — AGES 4–6
+
+**Design personality: Play, explore and speak.**
+
+This interface should feel like entering a playful speaking world.
+
+Design requirements:
+
+1. Very large touch targets.
+2. Large friendly illustrations.
+3. Minimal text.
+4. One primary activity at a time.
+5. Clear visual instructions.
+6. Voice-guided instructions wherever appropriate.
+7. Large rounded buttons.
+8. Friendly mascot characters.
+9. Colourful progress and reward visuals.
+10. Simple language.
+11. No dense dashboards.
+12. No complicated analytics.
+13. No long paragraphs.
+14. No excessive menus.
+
+Suggested UI measurements:
+
+- Primary buttons: approximately 58–68dp high.
+- Important icon/illustration areas: approximately 48–100dp.
+- Card corner radius: approximately 22–28dp.
+- Comfortable spacing.
+- Large readable text.
+- Minimum 48dp interactive touch targets.
+
+### Little Speakers mascot direction
+
+Create or use an original Meeba mascot.
+
+Possible design:
+- Friendly cartoon child.
+- Expressive face.
+- Warm smile.
+- Child-safe appearance.
+- Speaking microphone or speech bubble.
+- Consistent appearance across screens.
+
+Use the mascot to introduce:
+- Today's speaking mission.
+- Speaking activities.
+- Encouragement.
+- Achievements.
+- Progress milestones.
+
+The mascot must not replace the actual learning objective.
+
+## B. YOUNG SPEAKERS — AGES 7–10
+
+**Design personality: Discover, practise and achieve.**
+
+This interface should feel like a fun speaking academy.
+
+Design requirements:
+
+1. Colourful structured cards.
+2. Friendly character illustrations.
+3. Clearly labelled learning categories.
+4. Short written instructions.
+5. Skill-focused activities.
+6. Visual progress indicators.
+7. Speaking challenge cards.
+8. Achievement badges.
+9. More detailed mission descriptions.
+10. Interactive practice sections.
+
+Suggested UI measurements:
+
+- Primary buttons: approximately 52–60dp.
+- Card corner radius: approximately 18–24dp.
+- Main headings: 23–27sp.
+- Body: 16–19sp.
+- Balanced illustrations and written content.
+
+Young Speakers should gradually become more independent learners.
+
+# 7. AGE GROUP NAMING
+
+Update the visible product naming:
+
+| Age | Display name |
+|---|---|
+| 4–6 | Little Speakers |
+| 7–10 | Young Speakers |
+| 11–14 | Confident Communicators |
+| 15–18 | Future Leaders |
+
+Inspect the existing `CurriculumStageConfig.kt`.
+
+The existing identifiers may be:
+
+- EARLY_EXPLORERS
+- YOUNG_STORYTELLERS
+- RISING_SPEAKERS
+- FUTURE_LEADERS
+
+You may update user-facing labels and appropriate descriptions.
+
+Do not rename internal identifiers if this would break persisted data, enum references, curriculum logic or tests.
+
+### Critical age-data compatibility
+
+The existing `LearnerProfile` uses a legacy `ageBand` field.
+
+Existing Firestore documents and security rules accept:
+
+`4-6`, `7-9`, `10-12`, `13-15`, `16-18`.
+
+The canonical product stages are:
+
+`4-6`, `7-10`, `11-14`, `15-18`.
+
+There are boundary overlaps in the legacy bands.
+
+Therefore:
+
+- Do not change the Firestore schema casually.
+- Do not rewrite existing learner records.
+- Do not assume an exact age that is not stored.
+- Do not silently map an ambiguous legacy record to an incorrect age.
+- Preserve existing curriculum and rubric compatibility.
+- Inspect onboarding and learner creation before proposing any age-data migration.
+- If a new exact age field is necessary, document the required backward-compatible migration and security-rule changes separately.
+
+The visual redesign must not introduce assessment or curriculum errors.
+
+# 8. CHILD NAVIGATION
+
+Preserve the existing five-tab navigation.
+
+The existing `MainActivity.kt` already implements:
+
+1. Home.
+2. Learn.
+3. Practice.
+4. Progress.
+5. Rewards.
+
+Do not replace this with an unrelated navigation model.
+
+Redesign the navigation visually.
+
+Requirements:
+- Friendly icons.
+- Clear labels.
+- Rounded selected-state background.
+- Appropriate selected and unselected colours.
+- Good icon size.
+- Comfortable spacing.
+- Clear active-tab state.
+- Responsive layout.
+- Accessible content descriptions.
+
+On mobile, retain bottom navigation.
+
+On larger screens, retain the existing NavigationRail approach.
+
+Do not break navigation state or existing destinations.
+
+# 9. HOME SCREEN REDESIGN
+
+Primary file:
+
+`ChildHomeScreen.kt`
+
+This is the most important first screen.
+
+Use the visual hierarchy of the supplied reference image.
+
+### Suggested Home layout
+
+**Section 1 — Greeting header**
+
+- Child avatar or mascot.
+- Greeting: "Hi, [Child Name]!"
+- Academy name and age.
+- Parent Hub shield/access icon.
+
+**Section 2 — Today's speaking mission**
+
+Large illustrated card.
+
+Example:
+
+"Ready to use your voice today?"
+
+Mission:
+"Describe Your Favourite Toy"
+
+Show:
+- Target skill.
+- Short instruction.
+- Estimated duration.
+- Primary Start button.
+- Optional small visual progress indicator.
+
+Use the existing daily mission data.
+
+Do not hardcode sample missions in production.
+
+**Section 3 — Quick speaking activities**
+
+Illustrated cards such as:
+
+- Speak with Meeba.
+- Describe Something.
+- Tell Me About Yourself.
+- Answer a Fun Question.
+
+Each card must connect to an existing valid action or mission.
+
+Do not make non-functional decorative cards.
+
+**Section 4 — Continue Learning**
+
+Show the learner's next recommended activity based on available data.
+
+**Section 5 — Speaking partners**
+
+Show age-appropriate AI roles.
+
+Examples:
+- AI Friend.
+- AI Interviewer.
+- AI Audience.
+- AI Teacher.
+
+Use existing AIRoleRegistry and role availability logic.
+
+Do not display disabled roles as if they are fully functional.
+
+**Section 6 — Progress preview**
+
+Use:
+- Speaking activities completed.
+- Skills practised.
+- Recent achievement.
+- Weekly participation.
+
+Avoid competitive ranking or broken-streak pressure.
+
+**Section 7 — Real-world speaking**
+
+Show one optional real-life speaking challenge.
+
+Example:
+"Tell a family member about something you learned today."
+
+Clearly distinguish optional activities from completed evidence.
+
+### Little Speakers Home
+
+Use:
+- Bigger mascot.
+- Larger daily mission artwork.
+- Fewer cards visible at once.
+- More visual actions.
+- Minimal text.
+
+### Young Speakers Home
+
+Use:
+- More structured cards.
+- Skill category shortcuts.
+- Mission details.
+- Progress previews.
+- More learning choices.
+
+# 10. LEARN SCREEN REDESIGN
+
+Primary file:
+
+`ChildLearnScreen.kt`
+
+This screen requires a significant content hierarchy improvement.
+
+The existing screen gives Storytelling Academy too much prominence.
+
+Meeba Speak must present its core communication curriculum first.
+
+### Main heading
+
+"Let's Build Your Speaking Skills!"
+
+Supporting line:
+
+"Learn something new. Practise it. Use your voice."
+
+### Primary learning categories
+
+Create visually engaging cards for the relevant age-appropriate domains:
+
+1. Speaking Basics.
+2. Fluency.
+3. Expression.
+4. Conversation Skills.
+5. Storytelling.
+6. Thinking and Reasoning.
+7. Public Speaking.
+8. Persuasion and Debate.
+9. Audience Connection.
+10. Leadership Communication.
+
+Not every domain needs to be available at every age.
+
+Use existing curriculum and activity definitions.
+
+Do not display a module as available if it is only planned or not implemented.
+
+### Card design
+
+Each card should include:
+- Appropriate icon or illustration.
+- Skill title.
+- One-line description.
+- Small progress indicator where grounded data exists.
+- Clear CTA.
+- Age-appropriate colours.
+
+### Little Speakers examples
+
+- My First Words.
+- Describe a Picture.
+- Speak About My Favourite Thing.
+- Listen and Answer.
+- Let's Tell a Story.
+
+### Young Speakers examples
+
+- Speak Clearly.
+- Tell a Story.
+- Show and Tell.
+- Express Your Opinion.
+- Ask and Answer.
+- Mini Presentations.
+- Fun Speaking Challenges.
+
+### Story World placement
+
+Keep Story World as a supporting module.
+
+It can appear in a secondary section such as:
+
+"Explore More Speaking Adventures"
+
+Do not place Story World above the primary communication skill categories.
+
+Do not spend this phase developing new story content, narration engines or TTS features.
+
+# 11. PRACTICE SCREEN
+
+Primary existing screen:
+
+`SpeakingStudioScreen.kt`
+
+Preserve its recording, playback, transcription, evaluation and consent logic.
+
+Improve the visual interface.
+
+### Little Speakers
+
+- Large microphone illustration.
+- One clear speaking instruction.
+- Large Start Speaking button.
+- Simple recording state.
+- Large Listen and Try Again controls.
+- Friendly encouragement.
+- Minimal technical information.
+
+### Young Speakers
+
+- Mission prompt.
+- Speaking topic.
+- Hint option.
+- Language selection.
+- Recording interface.
+- Playback and retake.
+- Submit for feedback.
+- Clear progress state.
+
+Keep:
+- Audio recording lifecycle.
+- Permission handling.
+- App-private recording storage.
+- Existing transcription flow.
+- Existing assessment integration.
+- Consent checks.
+- Error handling.
+
+Never display an AI feedback button as functional when the required guardian consent is absent.
+
+# 12. PROGRESS SCREEN
+
+Primary file:
+
+`ChildProgressScreen.kt`
+
+Transform the screen into an attractive visual growth dashboard.
+
+Use:
+- Friendly illustrations.
+- Colourful skill cards.
+- Progress bars.
+- Milestone badges.
+- Skill development indicators.
+- Speaking activity summaries.
+
+Suggested sections:
+
+1. My Speaking Journey.
+2. Skills I Practised.
+3. What I Am Learning.
+4. My Achievements.
+5. My Next Speaking Goal.
+
+For Little Speakers:
+- More stars, icons and simple progress visuals.
+- Very little explanatory text.
+- Positive, encouraging language.
+
+For Young Speakers:
+- More detailed skill indicators.
+- Mission history.
+- Demonstrated strengths.
+- Next learning goals.
+
+Preserve the existing evidence-based progression.
+
+Never invent improvement.
+
+Never compare children against one another.
+
+Do not interpret insufficient evidence as poor performance.
+
+Do not introduce unsupported universal confidence scores.
+
+# 13. REWARDS SCREEN
+
+Primary file:
+
+`ChildRewardsScreen.kt`
+
+Use an attractive achievement gallery.
+
+Possible visual elements:
+- Large badge illustrations.
+- Star collections.
+- Trophy cards.
+- Speaking milestones.
+- Weekly challenges.
+- Achievement celebration.
+
+Reward achievements for meaningful participation and demonstrated progress.
+
+No public leaderboards.
+
+No peer ranking.
+
+No shaming for missed practice.
+
+Keep rewards linked to actual existing achievement logic.
+
+# 14. MASCOTS, STICKERS AND ILLUSTRATIONS
+
+This is a major part of the requested design.
+
+The current source has several illustrations, but not a complete reusable mascot and sticker system.
+
+Inspect existing drawable assets before adding new ones.
+
+Reuse suitable existing assets.
+
+Where assets are missing, create original Meeba Speak illustrations using an available image-generation workflow or properly licensed artwork.
+
+Suggested asset collection:
+
+### Mascots
+- Main Meeba child mascot.
+- Little Speakers mascot variation.
+- Young Speakers mascot variation.
+- Friendly speaking companion.
+
+### Speaking stickers
+- Microphone.
+- Speech bubble.
+- Star.
+- Trophy.
+- Audience.
+- Book.
+- Light bulb.
+- Thinking face.
+- Celebration.
+- Speaking stage.
+- Conversation bubbles.
+
+### Achievement illustrations
+- First Words.
+- First Recording.
+- Clear Speaker.
+- Story Explorer.
+- Great Presenter.
+- Brave Speaker.
+- Communication Star.
+
+### Illustration requirements
+
+- Consistent art direction.
+- Consistent character proportions.
+- Friendly expressions.
+- Child-safe appearance.
+- Attractive pastel colours.
+- Clean transparent backgrounds where suitable.
+- Appropriate resolution.
+- No watermarks.
+- No third-party copyrighted characters.
+- No random mixed illustration styles.
+
+Do not use emoji as a substitute for a proper illustration collection.
+
+Do not generate unnecessary images for every card.
+
+Use reusable assets intelligently.
+
+Keep image sizes optimised for Android.
+
+# 15. REUSABLE COMPONENT LIBRARY
+
+Build reusable components rather than implementing every screen independently.
+
+Suggested components:
+
+### MeebaMascotHeader
+Displays mascot/avatar, greeting and academy.
+
+### MeebaMissionHeroCard
+Displays daily speaking mission.
+
+### MeebaSkillCard
+Displays communication skill categories.
+
+### MeebaSpeakingActionCard
+Displays speaking practice actions.
+
+### MeebaProgressCard
+Displays progress and learning milestones.
+
+### MeebaRewardBadge
+Displays achievements.
+
+### MeebaSectionHeader
+Consistent section heading and optional action.
+
+### MeebaPrimaryButton
+Consistent primary CTA.
+
+### MeebaChildBottomNavigation
+Age-adaptive child navigation.
+
+All components must support:
+- Responsive width.
+- Dynamic text.
+- Hindi and English.
+- Accessibility.
+- Loading states.
+- Disabled states.
+- Error states where applicable.
+
+# 16. OTHER AGE GROUPS
+
+Do not force the younger children's design on older learners.
+
+Preserve the existing age-adaptive structure.
+
+### Confident Communicators — Ages 11–14
+
+Use:
+- Modern structured cards.
+- More sophisticated typography.
+- Skill analytics.
+- Presentation challenges.
+- Discussion and debate modules.
+- Less decorative artwork.
+
+### Future Leaders — Ages 15–18
+
+Use:
+- Mature professional design.
+- Clean layouts.
+- Presentation and interview readiness.
+- Structured analytics.
+- Leadership communication.
+- Minimal decorative stickers.
+
+Keep the Meeba Speak brand consistent across all four stages.
+
+# 17. RESPONSIVE AND ACCESSIBLE ANDROID DESIGN
+
+Test the redesign on:
+
+- 360dp mobile width.
+- 393dp mobile width.
+- 432dp mobile width.
+- Tablet layouts.
+- Different Android screen heights.
+- Different font scaling settings.
+
+Requirements:
+
+1. No horizontal clipping.
+2. No truncated important text.
+3. No overlapping illustrations.
+4. No hidden primary actions.
+5. No navigation overlap.
+6. Correct system bar insets.
+7. Correct scrolling.
+8. Correct Hindi rendering.
+9. Accessible content descriptions.
+10. Minimum 48dp touch targets.
+11. Adequate colour contrast.
+12. Support for large system fonts.
+
+Do not fix layouts using arbitrary hardcoded heights that break other devices.
+
+Use Compose constraints, responsive layouts and appropriate scrolling.
+
+# 18. PERFORMANCE AND ARCHITECTURE RULES
+
+1. Continue using Kotlin and Jetpack Compose.
+2. Preserve existing MVVM architecture.
+3. Preserve existing ViewModel state and callbacks.
+4. Do not rewrite MainActivity unnecessarily.
+5. Keep UI state reactive.
+6. Avoid expensive image loading on the main thread.
+7. Avoid unnecessary recomposition.
+8. Use stable keys for lazy lists.
+9. Use existing Material 3 dependencies.
+10. Do not add unnecessary libraries.
+11. Do not change Firebase configuration.
+12. Do not change Firestore rules unless a separate approved requirement makes it necessary.
+13. Do not change authentication.
+14. Do not remove consent controls.
+15. Do not change the application package name.
+16. Do not remove working test tags.
+17. Preserve existing navigation destinations.
+18. Preserve parent security boundaries.
+
+# 19. TESTING
+
+Run existing tests before and after the redesign.
+
+Add UI tests where appropriate.
+
+Validate:
+
+### Age adaptation
+- 4–6 uses Little Speakers design.
+- 7–10 uses Young Speakers design.
+- 11–14 retains Confident Communicators design.
+- 15–18 retains Future Leaders design.
+
+### Navigation
+- All five tabs work.
+- Existing navigation destinations work.
+- Parent Hub access remains protected.
+- Tablet navigation remains usable.
+
+### Screen functionality
+- Home mission CTA.
+- Learn category navigation.
+- Speaking Studio recording.
+- Playback and retake.
+- AI feedback consent.
+- Progress data.
+- Rewards data.
+- Story World secondary navigation.
+
+### Visual QA
+- Typography.
+- Hindi rendering.
+- Illustration sizing.
+- Button sizing.
+- Responsive layouts.
+- Scroll behaviour.
+- Accessibility.
+
+Do not replace existing meaningful tests with superficial screenshot-only tests.
+
+Do not claim that physical-device testing passed unless it actually happened.
+
+# 20. IMPLEMENTATION ORDER
+
+Execute the redesign in these stages.
+
+### UI-1: Design system foundation
+- Audit existing theme and assets.
+- Establish design tokens.
+- Establish typography and multilingual fallback.
+- Create reusable UI components.
+- Create or integrate original mascot/sticker assets.
+
+### UI-2: Home and navigation
+- Redesign ChildHomeScreen.
+- Redesign child bottom navigation.
+- Implement age-adaptive home layouts.
+- Verify existing mission and role actions.
+
+### UI-3: Learn and Practice
+- Redesign ChildLearnScreen.
+- Promote public-speaking and communication skills.
+- Move Story World to a secondary position.
+- Improve SpeakingStudioScreen visuals.
+- Preserve all recording and evaluation logic.
+
+### UI-4: Progress and Rewards
+- Redesign ChildProgressScreen.
+- Redesign ChildRewardsScreen.
+- Add visual progress and achievement components.
+- Preserve evidence-based data.
+
+### UI-5: Final QA
+- Test all four age groups.
+- Test Hindi and English.
+- Test responsive layouts.
+- Run regression tests.
+- Capture screenshots of the redesigned screens.
+
+Do not start UI-3 until UI-1 and UI-2 are implemented and verified.
+
+# 21. FINAL ACCEPTANCE CRITERIA
+
+The redesign is acceptable only when:
+
+1. Meeba Speak has a consistent visual identity.
+2. Little Speakers looks genuinely suitable for ages 4–6.
+3. Young Speakers looks genuinely suitable for ages 7–10.
+4. Both designs use appropriate typography and illustrations.
+5. The main product purpose is visibly public speaking and communication.
+6. Learn screen prioritises communication skills over storytelling.
+7. Existing five-tab navigation works.
+8. Existing speaking and AI functionality remains intact.
+9. Hindi and English render correctly.
+10. No major layout clipping exists.
+11. Existing Firebase and child safety controls remain intact.
+12. Older learner experiences have not been unintentionally degraded.
+13. Automated tests pass.
+14. Physical-device testing is clearly reported.
+
+# 22. FINAL REPORT
+
+After implementation, provide:
+
+### A. Existing UI Audit
+What existed before the redesign?
+
+### B. Design System
+What tokens, fonts, components and visual assets were introduced?
+
+### C. Files Modified
+Exact file names and purposes.
+
+### D. Age-Adaptive Implementation
+Explain the differences between Little Speakers and Young Speakers.
+
+### E. Screen Redesign
+Report Home, Learn, Practice, Progress and Rewards separately.
+
+### F. Existing Functionality Preservation
+Confirm navigation, Firebase, recording, AI evaluation, progress and safety behaviour.
+
+### G. Tests
+Exact test commands and results.
+
+### H. Screenshots
+Provide before/after or final screenshots for:
+- Little Speakers Home.
+- Little Speakers Learn.
+- Little Speakers Practice.
+- Young Speakers Home.
+- Young Speakers Learn.
+- Young Speakers Practice.
+- Progress.
+- Rewards.
+
+### I. Remaining Issues
+List anything incomplete or blocked.
+
+### J. Final Verdict
+Choose:
+- NOT IMPLEMENTED.
+- PARTIALLY IMPLEMENTED.
+- IMPLEMENTED — AUTOMATED TESTS PASSED.
+- IMPLEMENTED — DEVICE VALIDATION PENDING.
+- UI REDESIGN COMPLETE.
+
+Do not claim completion without evidence.
+
+---
+
+# FINAL PRODUCT DIRECTION
+
+Meeba Speak must feel like an engaging, modern, colourful speaking academy for children.
+
+The reference image establishes the visual quality we want: attractive typography, friendly characters, illustrations, stickers, colourful cards, meaningful progress and simple navigation.
+
+But the learning experience must remain centred on public speaking and communication.
+
+A child should open Meeba Speak and immediately understand:
+
+**I can learn to speak here. I can practise my voice. I can improve. I can become a confident speaker.**
+
+Start by auditing the actual existing source code, then implement the redesign in the specified order.
+
+Do not rebuild the application. Do not spend this phase on storytelling or TTS improvements. Preserve working functionality and focus on the child-facing UI experience.

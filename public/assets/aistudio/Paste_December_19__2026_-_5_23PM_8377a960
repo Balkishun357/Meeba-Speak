@@ -1,0 +1,1062 @@
+# MEEBA SPEAK — PHASE 8.2 MASTER IMPLEMENTATION
+## Real AI Voice Integration, Expressive Storytelling & Long-Form Story Quality
+
+**Product:** Meeba Speak  
+**Parent Brand:** Meeba AI  
+**Company:** Inteligrator Technologies Pvt Ltd  
+**Platform:** Android — Kotlin + Jetpack Compose  
+**Backend:** Existing Firebase architecture and Cloud Functions  
+**Primary AI ecosystem:** Google Gemini, with Sarvam AI and ElevenLabs as alternative TTS providers  
+**Target users:** Children aged 4–18 in India  
+**Languages:** Hindi, English and Hinglish  
+
+---
+
+# 1. YOUR ROLE
+
+Act as a principal Android architect, AI voice engineer, children's learning product architect, multilingual speech specialist, backend security engineer and QA lead.
+
+You are working on an existing product, not a greenfield application.
+
+Your responsibility is to upgrade Meeba Speak's existing Story World into a genuinely high-quality AI storytelling experience.
+
+You must inspect the current workspace, understand the existing architecture, identify incomplete integrations and implement the required improvements using the existing code wherever practical.
+
+Do not simply produce a technical proposal or UI mockup. Implement the changes, run the available tests and report exactly what is and is not working.
+
+# 2. CURRENT PRODUCT PROBLEMS
+
+The following issues have been observed during actual Android device testing.
+
+### A. TTS and voice quality
+
+1. Live Gemini TTS is not properly implemented or connected in the runtime.
+2. The app is using On-Device Fallback TTS.
+3. Hindi narration sounds artificial and does not provide a natural Indian storytelling experience.
+4. Dadi and Nani voices do not sound like warm, expressive Indian grandmother-style narrators.
+5. Emotional storytelling, natural pauses, emphasis and character differentiation are inadequate.
+6. Existing implementation has not demonstrated quality comparable to leading commercial AI voice platforms.
+7. Sarvam AI, Gemini TTS and ElevenLabs have not been validated through a controlled, real-audio comparison.
+
+### B. Story quality
+
+The current story:
+
+**नन्ही चिड़िया जिसने उड़ना सीखा**
+
+is divided into five short sections and takes approximately 39 seconds to narrate.
+
+This is not sufficient for a meaningful children's storytelling experience.
+
+The story needs:
+- A proper introduction.
+- Interesting characters.
+- A meaningful situation or challenge.
+- Narrative development.
+- Dialogue and interactions.
+- Emotional progression.
+- A satisfying resolution.
+- A meaningful takeaway.
+- Opportunities for comprehension and speaking practice.
+
+Do not simply extend the existing five sentences with repetitive or unnecessary text.
+
+### C. User experience
+
+The existing Story World screens already contain:
+- Story illustration.
+- Story title and content sections.
+- Character names.
+- Listen, Understand and Retell workflow.
+- Language selection.
+- Narrator selection.
+- Bedtime Calm Mode.
+- Playback controls.
+- Story completion state.
+
+Preserve and improve these features instead of replacing the complete screen.
+
+### D. Other observed issue
+
+The Home screen displayed:
+
+`Firebase sign-in failed (ERROR_USER_MISMATCH). Please try again.`
+
+Investigate this separately. Do not mix authentication fixes with TTS implementation or change account ownership/data associations to hide the error.
+
+---
+
+# 3. FIRST STEP: COMPLETE CODEBASE AUDIT
+
+Before modifying any file, inspect the current workspace.
+
+Specifically inspect:
+
+- `app/src/main/java/com/example/storytelling/`
+- `StoryVoiceModels.kt`
+- `StoryDirectorEngine.kt`
+- `ExpressiveTtsProvider.kt`
+- `StoryAudioCacheManager.kt`
+- `StoryNarrationPlayerController.kt`
+- `StoryVoiceQualityEvaluator.kt`
+- `StoryPlayerComponents.kt`
+- `StoryWorldScreen.kt`
+- `MainActivity.kt`
+- `functions/storyTtsProxy.js`
+- `functions/index.js`
+- Existing Firebase configuration.
+- Existing Android dependencies.
+- Existing consent and guardian preference logic.
+- Existing test suites.
+- Existing AI output safety implementation.
+
+Identify the actual implementation status of each component.
+
+Create a baseline table:
+
+| Component | Existing implementation | Runtime status | Required action |
+|---|---|---|---|
+| Story Director | Inspect | Verify | Reuse/improve |
+| Gemini TTS | Inspect | Verify | Implement/connect |
+| Sarvam TTS | Inspect | Verify | Implement/connect |
+| ElevenLabs TTS | Inspect | Verify | Implement/connect |
+| Android fallback TTS | Inspect | Verify | Retain fallback |
+| Story cache | Inspect | Verify | Improve if needed |
+| Narration player | Inspect | Verify | Improve if needed |
+| Consent verification | Inspect | Verify | Security audit |
+| Story content | Inspect | Verify | Improve |
+| Bedtime mode | Inspect | Verify | Preserve |
+| Voice evaluator | Inspect | Verify | Improve |
+
+Do not claim an integration is live merely because a class, interface, configuration field or unit test exists.
+
+Distinguish clearly between:
+1. Implemented in source code.
+2. Connected to the runtime.
+3. Successfully authenticated.
+4. Successfully generated real audio.
+5. Successfully played on a physical device.
+6. Independently evaluated for quality.
+
+**Important:** Do not modify working components without first understanding their responsibilities and dependencies.
+
+# 4. BUILD A REAL MULTI-PROVIDER TTS SYSTEM
+
+Implement a production-oriented TTS provider architecture.
+
+The architecture must support:
+
+1. Google Gemini TTS.
+2. Sarvam AI TTS.
+3. ElevenLabs TTS.
+4. Android On-Device TTS as fallback.
+
+Use a provider abstraction so that providers can be changed without rewriting the Story Director, story content system or playback UI.
+
+Suggested conceptual interface:
+
+`StoryTtsProvider`
+
+Responsibilities:
+- Provider identification.
+- Voice selection.
+- Language support.
+- Speech synthesis.
+- Audio format handling.
+- Error reporting.
+- Timeout handling.
+- Cancellation.
+- Usage and latency metadata.
+
+Use the existing interfaces where suitable rather than creating duplicate abstractions.
+
+## 4.1 Gemini TTS
+
+Implement actual Gemini TTS integration using the currently supported official API and model.
+
+Before implementation:
+- Verify the current official model name.
+- Verify supported languages and voice controls.
+- Verify audio response format.
+- Verify authentication requirements.
+- Verify request and response limits.
+- Verify the currently supported expressive narration capabilities.
+
+Do not assume that a Gemini text-generation model automatically supports audio synthesis.
+
+Implement:
+- Secure API invocation.
+- Voice configuration.
+- Language configuration.
+- Appropriate narration instructions.
+- Audio decoding.
+- Error handling.
+- Timeout and cancellation.
+- Safe retries.
+- Usage metadata.
+
+Never expose Gemini API keys in the Android application.
+
+## 4.2 Sarvam AI
+
+Implement the official Sarvam TTS integration.
+
+Validate:
+- Natural Hindi pronunciation.
+- Indian-language support.
+- English pronunciation.
+- Hindi-English code-switching.
+- Voice consistency.
+- Available speaker and style controls.
+- Audio quality.
+- API limits and pricing.
+
+Use the currently supported official API and documented model configuration.
+
+Do not assume unsupported emotional or character controls exist.
+
+## 4.3 ElevenLabs
+
+Implement the official ElevenLabs TTS integration.
+
+Validate:
+- Hindi pronunciation.
+- English pronunciation.
+- Hinglish suitability.
+- Expressive narration.
+- Voice stability across long stories.
+- Character differentiation.
+- Latency.
+- API usage and pricing.
+
+Use legitimate licensed or provider-approved voices.
+
+Do not clone actual family members or imply that generated voices are real Dadi or Nani voices.
+
+## 4.4 Provider selection
+
+Implement provider selection through configuration.
+
+The system should support:
+- Primary provider.
+- Secondary provider.
+- Android fallback.
+- Benchmark-only provider selection.
+- Per-language provider configuration where appropriate.
+
+Do not silently switch providers without informing the application about fallback status.
+
+When cloud synthesis fails, the app must clearly distinguish fallback narration from the intended premium narration.
+
+Never label Android fallback audio as live Gemini, Sarvam or ElevenLabs output.
+
+# 5. SECURE BACKEND TTS PROXY
+
+Inspect and reuse the existing:
+
+`functions/storyTtsProxy.js`
+
+and its relationship with:
+
+`functions/index.js`
+
+Implement or complete the secure Cloud Function integration.
+
+Requirements:
+
+1. API keys must be stored in Firebase Secret Manager.
+2. Android must never contain provider secrets.
+3. Verify Firebase Authentication ID tokens.
+4. Verify the authenticated guardian-child relationship.
+5. Verify applicable guardian consent before processing.
+6. Check consent again before returning audio.
+7. Cancel or discard synthesis when consent is revoked during an active request.
+8. Apply per-user and per-child rate limits.
+9. Apply daily and per-minute quotas.
+10. Validate request size and supported audio formats.
+11. Implement provider-specific timeouts.
+12. Implement bounded retries for transient failures.
+13. Redact sensitive information from logs.
+14. Do not store child audio or transcripts unnecessarily.
+15. Do not expose raw provider errors or secrets to the client.
+
+**Critical security audit:**
+
+An earlier implementation report identified a possible fail-open default in `getGuardianPreferences` inside `functions/index.js`, where missing `aiProcessingConsentGranted` could default to true.
+
+Inspect the actual current code.
+
+Where consent is missing, unknown or invalid, processing must fail closed.
+
+Do not assume that a separate secure TTS function makes the entire application safe if other shared consent helpers remain unsafe.
+
+Do not modify unrelated consent flows without identifying their dependencies and testing their impact.
+
+# 6. STORY DIRECTOR: REAL EXPRESSIVE NARRATION
+
+The Story Director must be independent of the TTS provider.
+
+Its responsibility is to convert approved story content into structured narration instructions.
+
+For each story section, generate structured metadata such as:
+
+- Scene ID.
+- Narrator.
+- Character.
+- Dialogue.
+- Emotional context.
+- Narration style.
+- Speaking pace.
+- Pause duration.
+- Emphasis.
+- Dialogue delivery.
+- Scene transition.
+- Audio generation instructions.
+
+Example:
+
+**Narration text:**
+
+"एक दिन पिकू ने आसमान में उड़ते हुए पक्षियों को देखा।"
+
+**Narration direction:**
+- Narrator: Nani.
+- Emotion: Gentle curiosity.
+- Pace: Natural, slightly slow.
+- Delivery: Warm conversational storytelling.
+- Pause: Brief pause after the sentence.
+- Emphasis: The child's curiosity and the birds flying.
+
+For character dialogue, allow the narrator to change delivery naturally without making the voice sound theatrical or artificial.
+
+The Story Director must not invent new events during audio generation.
+
+The approved story content is the source of truth.
+
+Do not make the TTS provider responsible for writing the story.
+
+# 7. CREATE GENUINE DADI AND NANI VOICE EXPERIENCES
+
+These are fictional AI storytelling personas.
+
+### Dadi
+
+Target characteristics:
+- Warm.
+- Affectionate.
+- Natural Indian conversational style.
+- Expressive but not exaggerated.
+- Comfortable storytelling pace.
+- Gentle emotional delivery.
+- Clear pronunciation.
+- Appropriate pauses.
+
+### Nani
+
+Target characteristics:
+- Gentle.
+- Soothing.
+- Caring.
+- Natural conversational delivery.
+- Slightly intimate storytelling style.
+- Warm emotional expression.
+- Clear pronunciation.
+
+### Story Master
+
+- Clear professional narration.
+- Energetic delivery.
+- Strong storytelling rhythm.
+- Good articulation.
+
+### Magic Storyteller
+
+- Imaginative.
+- Playful.
+- Expressive.
+- Suitable for fantasy and adventure stories.
+
+Do not attempt to achieve these personalities through pitch adjustment alone.
+
+Voice identity must come from actual provider-supported voice characteristics, appropriate narration instructions and validated synthesis.
+
+If a provider cannot reliably deliver a required characteristic, document that limitation.
+
+Do not claim a persona is complete until its actual audio has been evaluated.
+
+# 8. REBUILD STORY CONTENT QUALITY
+
+Create a proper original storytelling content system.
+
+The current 39-second story must be replaced with a meaningful, age-appropriate complete story.
+
+Use the existing story title:
+
+**नन्ही चिड़िया जिसने उड़ना सीखा**
+
+Develop it into an original story with a coherent narrative.
+
+Suggested narrative:
+
+1. Introduction: Meet Piku and her family in an Indian courtyard.
+2. Piku observes other birds flying.
+3. Piku wants to fly but is afraid.
+4. Her mother encourages her.
+5. Piku attempts to fly and encounters a small setback.
+6. Piku learns through practice.
+7. Piku makes progress.
+8. Piku finally completes her first successful flight.
+9. The story concludes with an age-appropriate meaningful takeaway.
+
+This is a structural guide, not a requirement to use these exact sentences.
+
+The complete story must feel like a real children's story.
+
+Include:
+- Rich but age-appropriate narration.
+- Meaningful dialogue.
+- Natural character interactions.
+- Scene development.
+- Emotional progression.
+- Sensory details.
+- A clear problem and resolution.
+- A memorable conclusion.
+
+Avoid:
+- Repetitive sentences.
+- Artificial moral lectures.
+- Unnecessary padding.
+- Overly complicated vocabulary for young children.
+- Inconsistent character behaviour.
+- Contradictory events.
+- Generic AI-generated filler.
+
+## 8.1 Story duration targets
+
+| Age | Target duration |
+|---|---|
+| 4–6 | 2–5 minutes |
+| 7–10 | 4–8 minutes |
+| 11–14 | 6–12 minutes |
+| 15–18 | 8–15 minutes |
+
+These are flexible content targets, not mandatory minimums.
+
+Duration must result from meaningful storytelling.
+
+Do not create an eight-minute story by repeating the same idea.
+
+## 8.2 Age adaptation
+
+**Ages 4–6 — Little Speakers**
+- Simple sentences.
+- Familiar situations.
+- Easy vocabulary.
+- Repetition only where narratively useful.
+- Strong visual storytelling.
+- Clear events and emotions.
+
+**Ages 7–10 — Young Speakers**
+- Developed characters.
+- Interesting challenges.
+- Meaningful dialogue.
+- New vocabulary in context.
+- Story comprehension.
+- Retelling opportunities.
+
+**Ages 11–14 — Confident Communicators**
+- More complex situations.
+- Reasoning and decision-making.
+- Multiple perspectives.
+- Deeper character development.
+- Discussion and interpretation.
+
+**Ages 15–18 — Future Leaders**
+- Richer narrative.
+- Ethical and social dilemmas.
+- Critical thinking.
+- Persuasive and analytical discussion.
+- More sophisticated vocabulary.
+
+Use the agreed four-stage Meeba Speak academy model. Inspect existing legacy age-band mappings and preserve correct boundary behaviour.
+
+# 9. ORIGINAL STORY LIBRARY
+
+Build the system to support original Meeba stories across:
+
+1. Animal adventures.
+2. Moral and values stories.
+3. Science and discovery.
+4. Nature and environment.
+5. Indian culture and everyday life.
+6. Imagination and fantasy.
+7. School and friendship.
+8. Leadership and problem-solving.
+9. Inspiring fictional journeys.
+10. Everyday communication situations.
+
+Do not introduce third-party copyrighted story collections or unlicensed adaptations.
+
+Use original scripts, characters and illustrations with documented ownership or appropriate licences.
+
+## 9.1 Multilingual story consistency
+
+Support:
+- Hindi.
+- English.
+- Hinglish where quality-supported.
+
+Use one logical story ID with language-specific versions.
+
+All versions must maintain:
+- Same core storyline.
+- Same characters.
+- Same important events.
+- Same learning objectives.
+- Same narrative outcome.
+
+Use natural language adaptation rather than literal translation.
+
+Do not silently substitute English content when Hindi content is unavailable.
+
+Allow the child to listen in Hindi and retell in English, or vice versa, when appropriate.
+
+# 10. LONG-FORM AUDIO ARCHITECTURE
+
+Do not generate and play a complete long story as one uncontrolled, fragile request.
+
+Use a scene/chapter-oriented architecture.
+
+Required capabilities:
+- Scene-based audio generation.
+- Stable scene ordering.
+- Prefetching where permitted.
+- Audio caching.
+- Playback progress.
+- Resume from the appropriate scene.
+- Pause and resume.
+- Previous and next scene.
+- Network interruption recovery.
+- Cancellation.
+- Safe handling of partially generated audio.
+- Cache invalidation when story or voice configuration changes.
+
+Do not generate unrelated content automatically.
+
+Ensure that scene transitions are natural and do not create noticeable gaps or abrupt changes.
+
+Evaluate whether the chosen provider can maintain consistent voice characteristics across separately generated scenes.
+
+If necessary, implement a suitable provider-supported continuity strategy.
+
+Avoid unnecessary repeated synthesis and excessive API costs.
+
+# 11. STORY WORLD USER EXPERIENCE
+
+Preserve the existing visual identity and current Story World navigation.
+
+Improve the existing interface only where necessary.
+
+Required experience:
+
+**Listen → Understand → Retell → Discuss → Present**
+
+Each activity should have a clear purpose.
+
+### Listen
+- Story illustration.
+- Story narration.
+- Highlight current text or scene.
+- Character dialogue.
+
+### Understand
+- Age-appropriate comprehension questions.
+- Short interactions.
+- No unnecessary quizzes for bedtime mode.
+
+### Retell
+- Child retells the story in their own words.
+- Support Hindi, English and Hinglish.
+- Optional hints.
+
+### Discuss
+- AI narrator or AI learning role asks relevant questions.
+- One question at a time.
+- No unnecessary long chatbot interactions.
+
+### Present
+- Child explains the story or presents its message.
+- Optional speaking assessment, only with required consent.
+
+Do not mark storytelling mastery based on listening alone.
+
+Distinguish:
+- Story listened.
+- Story understood.
+- Story retold.
+- Story discussed.
+- Story presented.
+
+# 12. BEDTIME CALM MODE
+
+Preserve the existing Bedtime Calm Mode.
+
+It must remain a separate experience from active learning.
+
+Requirements:
+- Gentle, low-stimulation narration.
+- No quizzes.
+- No speaking missions.
+- No microphone or camera.
+- No live AI interruptions.
+- No unrelated autoplay.
+- Parent-controlled sleep timer.
+- Soft narration.
+- Optional ambience.
+- Parent-controlled language and playback settings.
+- Safe, pre-reviewed story content.
+
+Bedtime listening must not count as evidence of speaking mastery.
+
+Do not remove existing safety controls.
+
+# 13. STORY QUALITY BENCHMARK
+
+Build an objective and human-review-oriented benchmark.
+
+Use the same complete story for all three cloud providers.
+
+Generate real audio in:
+
+1. Hindi.
+2. English.
+3. Hinglish.
+
+Test Dadi, Nani and at least one professional narrator profile where provider capabilities support it.
+
+Create a benchmark matrix:
+
+| Metric | Gemini | Sarvam | ElevenLabs |
+|---|---|---|---|
+| Hindi pronunciation | Test | Test | Test |
+| English pronunciation | Test | Test | Test |
+| Hinglish quality | Test | Test | Test |
+| Naturalness | Test | Test | Test |
+| Emotional expression | Test | Test | Test |
+| Pause and emphasis | Test | Test | Test |
+| Character differentiation | Test | Test | Test |
+| Long-form consistency | Test | Test | Test |
+| Latency | Measure | Measure | Measure |
+| Cost per story | Calculate | Calculate | Calculate |
+
+Use actual measured results.
+
+Do not fill benchmark results with invented scores.
+
+## Human listening evaluation
+
+Provide a repeatable review procedure.
+
+Native Hindi listeners should evaluate:
+- Whether the narration sounds natural.
+- Whether it feels like a storyteller rather than a navigation assistant.
+- Whether the grandmother-style delivery is convincing.
+- Whether pronunciation is accurate.
+- Whether pauses feel natural.
+- Whether the emotional delivery fits the story.
+- Whether the voice remains consistent.
+
+Use independent English and Hinglish reviewers where practical.
+
+Store reviewer observations and benchmark configuration.
+
+If physical-device testing or human review has not happened, report it as pending.
+
+# 14. VOICE QUALITY EVALUATOR
+
+Improve the existing `StoryVoiceQualityEvaluator.kt`.
+
+Evaluate where technically measurable:
+
+- Audio availability.
+- Audio duration.
+- Silence and pause distribution.
+- Unexpected clipping.
+- Audio continuity.
+- Playback errors.
+- Scene consistency.
+- Language-specific pronunciation observations where reliable tools exist.
+- Provider latency.
+- Generation failures.
+
+Do not claim that automated metrics can determine whether a voice sounds like a real grandmother.
+
+Human listening review remains necessary.
+
+Do not introduce emotion recognition or psychological inference about children.
+
+# 15. STORY DATA MODEL
+
+Inspect the existing database and content models first.
+
+Extend them only where necessary.
+
+A story should support fields equivalent to:
+
+- story_id
+- title
+- description
+- age_min
+- age_max
+- category
+- difficulty
+- language
+- duration_estimate
+- story_content
+- scene_order
+- scene_content
+- characters
+- dialogue
+- narration_instructions
+- learning_objectives
+- communication_skills
+- comprehension_questions
+- retelling_prompts
+- discussion_prompts
+- offline_challenge
+- narration_assets
+- content_version
+- safety_review_status
+
+Keep story content, narration instructions and generated audio assets logically separate.
+
+Do not store large audio files in Firestore documents.
+
+Use secure storage with suitable access controls where cloud storage is used.
+
+# 16. PRIVACY AND CHILD SAFETY
+
+Meeba Speak is a child-focused platform.
+
+All changes must preserve the existing safety architecture.
+
+Mandatory:
+- Guardian-controlled consent.
+- Fail-closed consent verification.
+- Secure authentication.
+- Child-parent relationship validation.
+- No public child profiles.
+- No unrestricted messaging.
+- No requests for private information.
+- No inappropriate roleplay.
+- No manipulation or emotional dependency.
+- No voice cloning of actual family members.
+- No unnecessary recording retention.
+- No background microphone access.
+- No unapproved use of recordings for AI training.
+- No unsafe external links.
+- No exposure of provider API credentials.
+
+Storytelling must not create an impression that an AI narrator is an actual family member.
+
+Clearly identify the narrator as a fictional AI voice persona.
+
+Do not bypass existing AI safety gates.
+
+# 17. FIREBASE SIGN-IN ERROR INVESTIGATION
+
+Investigate the observed:
+
+`ERROR_USER_MISMATCH`
+
+Do not assume the root cause.
+
+Inspect:
+- Firebase Authentication state.
+- Google Sign-In account selection.
+- Authenticated UID.
+- Learner profile UID.
+- Parent-child relationship validation.
+- Token refresh and session restoration.
+- Existing Firestore security rules.
+- Account switching and sign-out flow.
+
+Check whether the issue is caused by:
+- A stale authenticated session.
+- A mismatched Google account.
+- A different Firebase UID.
+- Incorrect learner profile association.
+- An application-level identity validation problem.
+
+Do not delete or overwrite existing learner records.
+
+Do not automatically merge accounts.
+
+Do not weaken authentication or Firestore security rules.
+
+Provide the root cause supported by actual evidence and a safe remediation.
+
+# 18. TESTING REQUIREMENTS
+
+Run existing tests before implementation and after implementation.
+
+Add appropriate tests for:
+
+### Android
+- Provider selection.
+- TTS request construction.
+- Provider error handling.
+- Audio format handling.
+- Long-story playback.
+- Scene transitions.
+- Playback resume.
+- Cache behaviour.
+- Cancellation.
+- Fallback status.
+- Language configuration.
+- Story model validation.
+- Age adaptation.
+- Story completion state.
+- Bedtime mode.
+
+### Firebase Functions
+- Authentication required.
+- Invalid token rejected.
+- Guardian-child ownership validation.
+- Missing consent rejected.
+- False consent rejected.
+- Consent revoked during synthesis.
+- Quota enforcement.
+- Rate limiting.
+- Provider failure.
+- Timeout handling.
+- Secret redaction.
+- Audio response validation.
+
+### Content
+- Complete narrative structure.
+- Story consistency.
+- Character consistency.
+- Language consistency.
+- Age suitability.
+- Meaningful resolution.
+- Comprehension question relevance.
+
+Do not report tests as passed unless they actually executed and passed.
+
+Do not replace meaningful integration tests with superficial mock-only tests.
+
+Where live credentials are unavailable, explicitly separate mocked tests from live integration tests.
+
+# 19. PHYSICAL DEVICE TESTING
+
+Prepare a manual QA checklist for a real Android device.
+
+Test:
+
+1. Google sign-in.
+2. Existing learner data loading.
+3. Story World opening.
+4. Hindi narration.
+5. English narration.
+6. Hinglish narration.
+7. Dadi voice.
+8. Nani voice.
+9. Story Master voice.
+10. Playback pause and resume.
+11. Scene transitions.
+12. Network interruption.
+13. Playback after app backgrounding.
+14. Cache and replay.
+15. Bedtime mode.
+16. Sleep timer.
+17. Consent revocation.
+18. Story retelling workflow.
+19. Story completion.
+20. Navigation and responsive layout.
+
+Mark each item PASS, FAIL or NOT TESTED.
+
+Do not claim physical-device testing has been completed unless the device was actually used.
+
+# 20. IMPLEMENTATION RULES
+
+1. Preserve existing working functionality.
+2. Avoid unnecessary architecture rewrites.
+3. Avoid duplicate classes and competing implementations.
+4. Avoid unnecessary dependency additions.
+5. Use current supported official provider APIs.
+6. Do not hardcode secrets.
+7. Do not fabricate API keys or configuration.
+8. Do not invent voice IDs.
+9. Do not silently substitute a fallback provider.
+10. Do not introduce insecure consent defaults.
+11. Do not remove existing child safety gates.
+12. Keep the Android UI compatible with existing navigation.
+13. Maintain Hindi text rendering and responsive layouts.
+14. Avoid generating large audio assets unnecessarily.
+15. Keep backend changes backward-compatible where practical.
+16. Do not modify unrelated modules without justification.
+17. Document any migration or configuration requirement.
+18. If a live provider requires credentials, implement the secure integration and report the exact missing configuration rather than pretending it is operational.
+
+# 21. IMPLEMENTATION ORDER
+
+Execute the work in this order.
+
+**Step 1 — Baseline audit**
+- Inspect all relevant code.
+- Run existing tests.
+- Document actual implementation gaps.
+- Identify dependencies and risks.
+
+**Step 2 — Secure provider architecture**
+- Complete provider abstraction.
+- Secure backend integration.
+- Authentication and consent checks.
+- Provider configuration.
+
+**Step 3 — Real TTS integration**
+- Gemini.
+- Sarvam.
+- ElevenLabs.
+- Android fallback.
+
+**Step 4 — Long-form story content**
+- Replace the 39-second sample with a meaningful complete story.
+- Create age-appropriate story structures.
+- Add consistent multilingual versions.
+
+**Step 5 — Expressive narration**
+- Story Director.
+- Scene and dialogue instructions.
+- Dadi/Nani narrator profiles.
+- Provider-supported expressive controls.
+
+**Step 6 — Audio experience**
+- Scene-level generation.
+- Audio caching.
+- Playback continuity.
+- Resume and recovery.
+
+**Step 7 — UI integration**
+- Preserve existing Story World.
+- Improve navigation and playback where necessary.
+- Maintain the Listen → Understand → Retell → Discuss → Present journey.
+
+**Step 8 — Authentication and security investigation**
+- Investigate ERROR_USER_MISMATCH.
+- Audit shared consent defaults.
+- Preserve existing learner data.
+
+**Step 9 — Validation**
+- Run automated tests.
+- Generate real provider audio where credentials are available.
+- Run benchmark.
+- Prepare physical-device and human-listener QA.
+
+# 22. FINAL ACCEPTANCE CRITERIA
+
+Phase 8.2 must not be declared fully complete simply because the project compiles.
+
+Use the following completion criteria:
+
+| Requirement | Completion condition |
+|---|---|
+| Gemini TTS | Real authenticated synthesis and playback verified |
+| Sarvam TTS | Real authenticated synthesis and playback verified |
+| ElevenLabs | Real authenticated synthesis and playback verified |
+| Hindi narration | Native listener quality review completed |
+| English narration | Real audio and quality review completed |
+| Hinglish narration | Real audio and quality review completed |
+| Dadi/Nani personas | Actual audio reviewed and approved |
+| Long-form stories | Complete, meaningful age-appropriate stories |
+| Scene playback | Stable transitions and resume |
+| Bedtime mode | Safety and playback behaviour verified |
+| Consent | Fail-closed and revocation tests passed |
+| Firebase identity | ERROR_USER_MISMATCH root cause resolved or documented with evidence |
+| Android | Build and relevant automated tests passed |
+| Physical device | Manual QA completed |
+| Cost | Actual provider usage and cost measured |
+
+If API credentials are unavailable, mark provider live testing as BLOCKED, not PASS.
+
+If audio has not been listened to by a native speaker, mark voice quality as NOT VALIDATED.
+
+If physical-device testing has not happened, mark it NOT TESTED.
+
+---
+
+# 23. FINAL IMPLEMENTATION REPORT
+
+At the end, provide a detailed report using this structure:
+
+### A. Executive Summary
+What has genuinely improved?
+
+### B. Initial Audit
+What existed before the changes?
+
+### C. Files Changed
+List each created, modified or removed file with its purpose.
+
+### D. Provider Integration
+For each provider, report:
+- API and model used.
+- Voice configuration.
+- Backend endpoint.
+- Authentication method.
+- Runtime integration status.
+- Live synthesis status.
+- Playback status.
+
+### E. Story Content
+Report:
+- Complete story title.
+- Age group.
+- Language versions.
+- Number of scenes.
+- Actual estimated narration duration.
+- Narrative quality validation.
+
+### F. Voice Benchmark
+Provide actual measurements and human-review results.
+
+### G. Security
+Report authentication, consent, secrets, quotas, retention and cancellation verification.
+
+### H. Firebase Sign-In
+Report the evidence-supported root cause and remediation.
+
+### I. Test Results
+Give exact executed test counts, passed, failed and skipped.
+
+### J. Physical Device QA
+Separate completed and pending checks.
+
+### K. Remaining Blockers
+List everything preventing production readiness.
+
+### L. Deployment Instructions
+Provide exact commands, required secrets, environment variables, endpoint configuration and deployment steps.
+
+### M. Final Verdict
+Choose exactly one:
+
+- NOT IMPLEMENTED
+- IMPLEMENTED — NOT LIVE VALIDATED
+- LIVE INTEGRATION VALIDATED — HUMAN REVIEW PENDING
+- BETA READY — CONDITIONS REMAIN
+- PRODUCTION READY
+
+Do not use PRODUCTION READY without satisfying the relevant live, security, human-review and device-testing requirements.
+
+# FINAL INSTRUCTION
+
+The goal is not to make the app look like it has an advanced storytelling engine.
+
+The goal is to make a child genuinely enjoy listening to a complete story, understand its meaning, hear natural Hindi/English/Hinglish narration, distinguish storytelling characters and become motivated to retell the story in their own words.
+
+**Meeba Speak should deliver an experience that feels like a skilled, caring storyteller is narrating a beautiful story to a child — not like a robotic text-to-speech engine reading five sentences.**
+
+Start with the codebase audit. Then implement the changes in the specified order. Do not stop at a proposal.
