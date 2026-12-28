@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.meebaspeak.kqrtxv"
     minSdk = 24
     targetSdk = 37
-    versionCode = 38
-    versionName = "38.0"
+    versionCode = 39
+    versionName = "39.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
