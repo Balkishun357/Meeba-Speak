@@ -1,5 +1,6 @@
 package com.example.avatarv2
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,7 +57,9 @@ import com.example.ai.LiveConversationUiState
 import com.example.avatar.CoachAvatarFeatureGate
 import com.example.avatar.PlaybackAudioMonitor
 import com.example.data.AIRoleId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Shared 3D Meeba AI Coach v2 slot embedded across AI role screens (`RolePlaySessionScreen`
@@ -87,7 +90,9 @@ fun CoachV2RoleSlot(
     rendererOverride: (@Composable (CoachV2Frame, () -> Unit) -> Unit)? = null
 ) {
     val observedRemoteFlag by CoachAvatarFeatureGate.remoteAvatarFlagFlow.collectAsStateWithLifecycle()
+    val remoteSnapshot by com.example.config.RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
     val effectiveRemoteFlag = remoteFlagOverride ?: observedRemoteFlag
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     if (!CoachAvatarFeatureGate.isAvatarFeatureEnabled(
             pocFlagOverride = pocFlagOverride,
@@ -129,7 +134,173 @@ fun CoachV2RoleSlot(
 
     val show3D = aiConsentGranted && !simpleViewEnabled && rendererError == null
 
-    LaunchedEffect(show3D, activeMode, liveState.phase, aiConsentGranted, isLiveActive) {
+    val roleRemoteConfig = remoteSnapshot.roles[roleId]
+    val bundledAssetPath = remember(roleId, roleRemoteConfig?.avatarAssetKey) {
+        CoachV2Spec.assetPathForRole(roleId, roleRemoteConfig?.avatarAssetKey)
+    }
+    val resolvedAsset = remember(roleId, remoteSnapshot) {
+        com.example.config.RemoteAppConfigPolicy.resolveAvatarAsset(
+            roleConfig = roleRemoteConfig,
+            flags = remoteSnapshot.featureFlags
+        )
+    }
+    val wantsCustom = resolvedAsset.useCustomUrl && !resolvedAsset.httpsUrl.isNullOrBlank()
+    val requestKey = remember(
+        wantsCustom,
+        resolvedAsset.httpsUrl,
+        resolvedAsset.expectedSha256,
+        resolvedAsset.avatarVersion,
+        resolvedAsset.avatarReleaseTag
+    ) {
+        if (wantsCustom) {
+            com.example.config.RemoteAvatarAssetCache.buildCacheKey(
+                httpsUrl = resolvedAsset.httpsUrl!!,
+                expectedSha256 = resolvedAsset.expectedSha256,
+                avatarVersion = resolvedAsset.avatarVersion,
+                avatarReleaseTag = resolvedAsset.avatarReleaseTag
+            )
+        } else {
+            null
+        }
+    }
+    val cachedCustomPath = remember(requestKey, resolvedAsset.httpsUrl, resolvedAsset.expectedSha256, resolvedAsset.avatarVersion, resolvedAsset.avatarReleaseTag) {
+        if (wantsCustom) {
+            com.example.config.RemoteAvatarAssetCache.peekCachedGlb(
+                context = context,
+                httpsUrl = resolvedAsset.httpsUrl!!,
+                expectedSha256 = resolvedAsset.expectedSha256,
+                avatarVersion = resolvedAsset.avatarVersion,
+                avatarReleaseTag = resolvedAsset.avatarReleaseTag
+            )?.absolutePath
+        } else {
+            null
+        }
+    }
+    var replacementState by remember(roleId) {
+        val persistedLastWorking = com.example.config.RemoteAvatarAssetCache
+            .getLastWorkingCachedGlb(context, roleId.code)?.absolutePath
+        mutableStateOf(
+            com.example.config.AvatarReplacementState.initial(
+                bundledAssetPath = bundledAssetPath,
+                wantsCustom = wantsCustom,
+                cachedTargetPath = cachedCustomPath,
+                lastWorkingCustomPath = persistedLastWorking
+            )
+        )
+    }
+    val effectiveAssetPath = replacementState.activePath
+    val effectiveGlbOverrides = if (resolvedAsset.shouldApplyGlbOverrides) resolvedAsset.glbOverrides else null
+    val surfaceFallbackPath = replacementState.lastWorkingCustomPath
+        ?.takeIf { it != effectiveAssetPath }
+        ?: bundledAssetPath
+    val isFetchingCustom = replacementState.isFetching
+    val customFetchFallbackReason = replacementState.fallbackReason
+    var lastCommittedLoadedPath by remember(roleId) { mutableStateOf("") }
+
+    LaunchedEffect(
+        show3D,
+        roleId,
+        wantsCustom,
+        requestKey,
+        bundledAssetPath,
+        cachedCustomPath,
+        resolvedAsset.expectedSizeBytes,
+        resolvedAsset.shouldApplyGlbOverrides
+    ) {
+        if (!show3D || rendererOverride != null) return@LaunchedEffect
+        val overrides = if (resolvedAsset.shouldApplyGlbOverrides) resolvedAsset.glbOverrides else null
+        replacementState = replacementState.onConfigResolved(
+            bundledAssetPath = bundledAssetPath,
+            wantsCustom = wantsCustom,
+            requestKey = requestKey,
+            cachedPath = cachedCustomPath,
+            overrides = overrides
+        )
+        Log.i(
+            CoachV2Spec.LOG_TAG,
+            "[slot] role=${roleId.code} useCustom=$wantsCustom " +
+                "hasUrl=${!resolvedAsset.httpsUrl.isNullOrBlank()} " +
+                "shaPresent=${!resolvedAsset.expectedSha256.isNullOrBlank()} " +
+                "v=${resolvedAsset.avatarVersion.orEmpty()} tag=${resolvedAsset.avatarReleaseTag.orEmpty()} " +
+                "cached=${cachedCustomPath != null} applyOverrides=${resolvedAsset.shouldApplyGlbOverrides}"
+        )
+        if (!wantsCustom || requestKey == null) {
+            withContext(Dispatchers.IO) {
+                com.example.config.RemoteAvatarAssetCache.recordBundledActive(context, roleId.code)
+            }
+            return@LaunchedEffect
+        }
+        if (cachedCustomPath != null && (cachedCustomPath == replacementState.activePath || cachedCustomPath == replacementState.pendingCandidatePath)) {
+            return@LaunchedEffect
+        }
+        if (requestKey == replacementState.failedRequestKey) {
+            return@LaunchedEffect
+        }
+        replacementState = replacementState.onDownloadStarted(requestKey)
+        val result = com.example.config.RemoteAvatarAssetCache.getOrFetchVerifiedGlbWithResult(
+            context = context,
+            httpsUrl = resolvedAsset.httpsUrl!!,
+            expectedSha256 = resolvedAsset.expectedSha256,
+            expectedSizeBytes = resolvedAsset.expectedSizeBytes,
+            avatarVersion = resolvedAsset.avatarVersion,
+            avatarReleaseTag = resolvedAsset.avatarReleaseTag
+        )
+        if (result.file != null) {
+            Log.i(
+                CoachV2Spec.LOG_TAG,
+                "[slot] role=${roleId.code} custom GLB verified & staged (fromCache=${result.fromCache}, bytes=${result.file.length()})"
+            )
+            replacementState = replacementState.onDownloadSucceeded(
+                requestKey = requestKey,
+                verifiedLocalPath = result.file.absolutePath,
+                overrides = overrides
+            )
+        } else {
+            Log.w(
+                CoachV2Spec.LOG_TAG,
+                "[slot] role=${roleId.code} custom GLB unavailable (${result.failureReason}); preserving ${replacementState.activePath}"
+            )
+            replacementState = replacementState.onDownloadFailed(
+                requestKey = requestKey,
+                bundledAssetPath = bundledAssetPath,
+                reason = result.failureReason
+            )
+        }
+    }
+
+    LaunchedEffect(diag.loadedAssetPath, diag.assetLoaded, diag.error) {
+        val loaded = diag.loadedAssetPath
+        if (!diag.assetLoaded || loaded.isBlank() || loaded == lastCommittedLoadedPath) return@LaunchedEffect
+        val isCustom = com.example.config.RemoteAvatarAssetCache.isLocalCachedAvatarPath(loaded)
+        val previousWorking = replacementState.lastWorkingCustomPath
+        lastCommittedLoadedPath = loaded
+        replacementState = replacementState.onFilamentLoaded(
+            loadedPath = loaded,
+            isCustomLocalPath = isCustom
+        )
+        withContext(Dispatchers.IO) {
+            if (isCustom) {
+                com.example.config.RemoteAvatarAssetCache.recordModelLoaded(
+                    context = context,
+                    roleIdCode = roleId.code,
+                    activeFilePath = loaded,
+                    previousWorkingFilePath = previousWorking
+                )
+                com.example.config.RemoteAvatarAssetCache.pruneSupersededFiles(
+                    context = context,
+                    extraProtectedPathsOrNames = setOfNotNull(loaded, previousWorking)
+                )
+            } else if (!wantsCustom) {
+                com.example.config.RemoteAvatarAssetCache.recordBundledActive(context, roleId.code)
+            }
+        }
+    }
+
+    val avatarBehavior = remember(roleRemoteConfig?.avatarCustomization) {
+        com.example.config.RemoteAppConfigPolicy.effectiveRoleCustomization(roleRemoteConfig)
+    }
+
+    LaunchedEffect(show3D, activeMode, liveState.phase, aiConsentGranted, isLiveActive, avatarBehavior) {
         animator.reset()
         if (!show3D) {
             val fallbackState = if (!aiConsentGranted) CoachV2State.DISCONNECTED else CoachV2State.IDLE
@@ -149,9 +320,10 @@ fun CoachV2RoleSlot(
                 isTrackPlaying = snap?.isTrackPlaying ?: false,
                 wasInterrupted = snap?.wasInterrupted ?: false,
                 consentGranted = aiConsentGranted,
-                playbackHeadFrame = snap?.playbackHeadFrame ?: 0L
+                playbackHeadFrame = snap?.playbackHeadFrame ?: 0L,
+                behavior = avatarBehavior
             )
-            delay(CoachV2Spec.TARGET_FRAME_INTERVAL_MS)
+            delay(com.example.config.RemoteAppConfigStore.effectiveAvatarFrameIntervalMs())
         }
     }
 
@@ -236,6 +408,11 @@ fun CoachV2RoleSlot(
                     } else {
                         CoachV2AvatarSurface(
                             frame = frame,
+                            assetPath = effectiveAssetPath,
+                            fallbackAssetPath = surfaceFallbackPath,
+                            glbOverrides = effectiveGlbOverrides,
+                            pendingAssetPath = replacementState.pendingCandidatePath,
+                            pendingGlbOverrides = replacementState.pendingCandidateOverrides,
                             useTextureView = true,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -243,6 +420,18 @@ fun CoachV2RoleSlot(
                             onDiagnostics = { d ->
                                 diag = d
                                 if (!d.error.isNullOrBlank()) rendererError = d.error
+                            },
+                            onReplacementLoadResult = { candidatePath, success, reason ->
+                                if (success) {
+                                    rendererError = null
+                                } else {
+                                    replacementState = replacementState.onFilamentReplacementFailed(
+                                        candidatePath = candidatePath,
+                                        requestKey = replacementState.pendingCandidateRequestKey,
+                                        bundledAssetPath = bundledAssetPath,
+                                        reason = reason
+                                    )
+                                }
                             },
                             onError = { rendererError = it }
                         )
@@ -274,7 +463,11 @@ fun CoachV2RoleSlot(
                                     )
                             )
                             Text(
-                                text = if (isLiveActive && frame.isLiveLipSyncActive) "Live 3D" else "3D",
+                                text = when {
+                                    isFetchingCustom -> "Loading 3D…"
+                                    isLiveActive && frame.isLiveLipSyncActive -> "Live 3D"
+                                    else -> "3D"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -349,9 +542,23 @@ fun CoachV2RoleSlot(
                         .fillMaxWidth()
                         .testTag("coach_avatar_diagnostic_banner")
                 ) {
+                    val isCustomLoaded = diag.loadedAssetPath.isNotBlank() &&
+                        com.example.config.RemoteAvatarAssetCache.isLocalCachedAvatarPath(diag.loadedAssetPath)
+                    val sourceLabel = when {
+                        isCustomLoaded -> "CUSTOM"
+                        isFetchingCustom -> "FETCHING"
+                        else -> "BUNDLED"
+                    }
+                    val rigNote = if (bundledAssetPath == CoachV2Spec.COACH_MESHY_ASSET_PATH) {
+                        "meshy-body"
+                    } else {
+                        "v2-morphs"
+                    }
+                    val fbReason = customFetchFallbackReason ?: diag.fallbackReason
                     Text(
-                        text = "v2 ${roleId.name} • GLB=${if (diag.assetLoaded) "${diag.assetBytes / 1024}KB" else if (rendererError != null) "ERR" else "init"} " +
+                        text = "$sourceLabel/$rigNote ${roleId.name} • GLB=${if (diag.assetLoaded) "${diag.assetBytes / 1024}KB" else if (rendererError != null) "ERR" else "init"} " +
                             "• tex=${diag.embeddedTextureCount} • ${diag.framesRendered}f (${"%.1f".format(diag.fps)} fps)" +
+                            (fbReason?.let { " • fb=$it" } ?: "") +
                             (rendererError?.let { " • $it" } ?: ""),
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -357,7 +357,7 @@ fun ParentHubScreen(
                 item {
                     ParentToolRow(
                         title = "Child Safety Guard & Consent",
-                        subtitle = "Opt-in AI consent, cache-only audio policy, logs, export & deletion (Google re-auth required)",
+                        subtitle = "One-time AI consent, cache-only audio policy, logs, export & deletion",
                         icon = Icons.Rounded.Shield,
                         tag = "parent_open_safety",
                         onClick = onOpenSafetyGuard

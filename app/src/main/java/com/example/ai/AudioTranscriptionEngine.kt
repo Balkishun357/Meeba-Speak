@@ -127,16 +127,22 @@ class AudioTranscriptionEngine(
         }
         val promptText = "Transcribe this child's spoken practice clip. Language preference hint: $languageHint. $scriptHint Output plain transcript text only."
 
+        val routing = RemoteEngineRoutingHelper.resolve("AudioTranscriptionEngine")
+        if (!routing.enabled) {
+            return Result.failure(IllegalStateException("Audio transcription is temporarily paused for updates."))
+        }
+        val primaryLvl = RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+        val fallbackLvl = RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
         val (modelUsed, rawTranscript) = try {
             retryExecutor.execute(
                 component = "AudioTranscriptionEngine",
                 operation = "transcribe",
-                primaryModel = PRIMARY_MODEL,
-                fallbackModel = FALLBACK_MODEL,
+                primaryModel = routing.primaryModel,
+                fallbackModel = routing.fallbackModel,
                 primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                 fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
                 onPrimaryCall = {
-                    val model = buildModel(PRIMARY_MODEL, ThinkingLevel.LOW)
+                    val model = buildModel(routing.primaryModel, primaryLvl)
                     val response = model.generateContent(
                         content {
                             inlineData(audioBytes, "audio/mp4")
@@ -146,7 +152,7 @@ class AudioTranscriptionEngine(
                     response.text?.trim().orEmpty()
                 },
                 onFallbackCall = {
-                    val model = buildModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL)
+                    val model = buildModel(routing.fallbackModel, fallbackLvl)
                     val response = model.generateContent(
                         content {
                             inlineData(audioBytes, "audio/mp4")

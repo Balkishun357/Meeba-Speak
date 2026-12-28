@@ -124,6 +124,15 @@ class ChildSafetyGuardEngine {
         }
 
         // 2. Context-aware review across ALL overlapping redacted chunks (never drops text > 3,000 chars).
+        val routing = RemoteEngineRoutingHelper.resolve("ChildSafetyGuardEngine")
+        if (!routing.enabled) {
+            if (local.action == SafetyAction.BLOCK || local.action == SafetyAction.ESCALATE) {
+                onSafetyEvent?.invoke(local)
+            }
+            return Result.success(local)
+        }
+        val primaryLvl = RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+        val fallbackLvl = RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
         val chunks = ChildSafetyGuard.chunkTextForScreening(local.redactedInput)
         return try {
             var mergedDecision = local
@@ -132,13 +141,13 @@ class ChildSafetyGuardEngine {
                 val (usedModel, rawJson) = AiRetryAndFailoverExecutor.default.execute(
                     component = "ChildSafetyGuardEngine",
                     operation = "inspectContent",
-                    primaryModel = PRIMARY_MODEL,
-                    fallbackModel = FALLBACK_MODEL,
+                    primaryModel = routing.primaryModel,
+                    fallbackModel = routing.fallbackModel,
                     primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                     fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
                     onPrimaryCall = {
                         val buffer = StringBuilder()
-                        primaryModel.generateContentStream(prompt).collect { chunkResp ->
+                        buildModel(routing.primaryModel, primaryLvl).generateContentStream(prompt).collect { chunkResp ->
                             val delta = chunkResp.text
                             if (!delta.isNullOrEmpty()) buffer.append(delta)
                         }
@@ -146,7 +155,7 @@ class ChildSafetyGuardEngine {
                     },
                     onFallbackCall = {
                         val buffer = StringBuilder()
-                        fallbackModel.generateContentStream(prompt).collect { chunkResp ->
+                        buildModel(routing.fallbackModel, fallbackLvl).generateContentStream(prompt).collect { chunkResp ->
                             val delta = chunkResp.text
                             if (!delta.isNullOrEmpty()) buffer.append(delta)
                         }

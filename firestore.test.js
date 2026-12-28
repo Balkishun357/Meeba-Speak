@@ -612,12 +612,40 @@ test("Guardian preferences, FCM tokens, consent records, and server-only collect
     routineBlockSummaryEnabled: false,
     aiProcessingConsentGranted: true,
     consentPolicyVersion: "2026-12-v1",
+    consentUpdatedAt: ts,
     createdAt: ts,
     updatedAt: ts,
   }));
   await assertSucceeds(prefRef.update({
     safeguardingAlertsEnabled: false,
     updatedAt: new Date(Date.now() - 1000),
+  }));
+  // Reject createdAt mutation when createdAt already exists
+  await assertFails(prefRef.update({
+    createdAt: new Date(Date.now() - 1000),
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  // Allow backfilling createdAt strictly when a legacy preferences doc lacks it
+  const legacyPrefRef = bobDb.collection("users").doc(BOB_UID).collection("guardianSettings").doc("preferences");
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`users/${BOB_UID}/guardianSettings/preferences`).set({
+      userId: BOB_UID,
+      safeguardingAlertsEnabled: false,
+      routineBlockSummaryEnabled: false,
+      aiProcessingConsentGranted: false,
+      consentPolicyVersion: "2026-12-v1",
+      updatedAt: ts,
+    });
+  });
+  await assertSucceeds(legacyPrefRef.update({
+    aiProcessingConsentGranted: true,
+    consentUpdatedAt: new Date(Date.now() - 1000),
+    createdAt: new Date(Date.now() - 1000),
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertFails(legacyPrefRef.update({
+    extraField: "disallowed",
+    updatedAt: new Date(Date.now() - 500),
   }));
   // List denied even for owner on single-doc settings
   await assertFails(aliceDb.collection("users").doc(ALICE_UID).collection("guardianSettings").get());
@@ -654,12 +682,12 @@ test("Guardian preferences, FCM tokens, consent records, and server-only collect
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notificationTokens").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notificationTokens").doc(validHash).delete());
 
-  // Consent records are immutable
+  // Consent records are immutable (using exact app scope)
   const consentRef = aliceDb.collection("users").doc(ALICE_UID).collection("consentRecords").doc("consent_1");
   await assertSucceeds(consentRef.set({
     userId: ALICE_UID,
     action: "GRANTED",
-    scope: "AI_PROCESSING_AND_ALERTS",
+    scope: "AI_SPEECH_TRANSCRIPTION_FEEDBACK_COACHING_AND_SAFETY_ALERTS",
     policyVersion: "2026-12-v1",
     aiProcessingEnabled: true,
     safeguardingAlertsEnabled: true,
@@ -676,4 +704,43 @@ test("Guardian preferences, FCM tokens, consent records, and server-only collect
   await assertFails(aliceDb.collection("users").doc(ALICE_UID).collection("safetyDispatchState").get());
 });
 
+test("published appConfig paths are read-only for signed-in users; drafts, audit, writes, and unauth stay denied", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc("appConfig/global").set({ configVersion: 1, maintenanceMode: false });
+    await db.doc("appConfig/storyTts").set({ maxSegmentChars: 1200 });
+    await db.doc("appConfig/featureFlags").set({ enable_coach_3d_avatar: true });
+    await db.doc("appConfig/roles/items/COACH").set({ roleId: "COACH", enabled: true });
+    await db.doc("appConfigDrafts/global").set({ draft: true });
+    await db.doc("appConfigAudit/entry_1").set({ actor: "admin" });
+  });
 
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  // Signed-in client can get the 4 published config documents
+  await assertSucceeds(aliceDb.doc("appConfig/global").get());
+  await assertSucceeds(aliceDb.doc("appConfig/storyTts").get());
+  await assertSucceeds(aliceDb.doc("appConfig/featureFlags").get());
+  await assertSucceeds(aliceDb.doc("appConfig/roles/items/COACH").get());
+
+  // List on roles/items denied; clients only get canonical IDs directly
+  await assertFails(aliceDb.collection("appConfig/roles/items").get());
+
+  // Unauthenticated reads denied
+  await assertFails(anonDb.doc("appConfig/global").get());
+  await assertFails(anonDb.doc("appConfig/storyTts").get());
+  await assertFails(anonDb.doc("appConfig/featureFlags").get());
+  await assertFails(anonDb.doc("appConfig/roles/items/COACH").get());
+
+  // Client writes strictly denied
+  await assertFails(aliceDb.doc("appConfig/global").set({ maintenanceMode: true }));
+  await assertFails(aliceDb.doc("appConfig/featureFlags").update({ forceTurnBasedFallback: true }));
+  await assertFails(aliceDb.doc("appConfig/roles/items/COACH").delete());
+
+  // Drafts and audit collections strictly denied
+  await assertFails(aliceDb.doc("appConfigDrafts/global").get());
+  await assertFails(aliceDb.collection("appConfigDrafts").get());
+  await assertFails(aliceDb.doc("appConfigAudit/entry_1").get());
+  await assertFails(aliceDb.collection("appConfigAudit").get());
+});

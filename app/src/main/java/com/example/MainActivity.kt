@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
@@ -44,6 +46,8 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +60,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -191,13 +196,11 @@ private sealed interface AppDestination {
     data class ProgressIntelligence(val learnerId: String) : AppDestination
     data class ProgressDetail(val learnerName: String, val report: ProgressReport) : AppDestination
     data object SafetyGuard : AppDestination
-    data class AvatarPrototype(val learner: LearnerProfile) : AppDestination
     data class CoachV2(val learner: LearnerProfile) : AppDestination
 }
 
 class MainActivity : ComponentActivity() {
     companion object {
-        const val EXTRA_OPEN_AVATAR_PROTOTYPE = "open_avatar_prototype"
         const val EXTRA_OPEN_AVATAR_V2 = "open_avatar_v2"
     }
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -247,9 +250,18 @@ private fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    val context = LocalContext.current
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        AuthScreen(
+            onAuthSuccess = {
+                val signedIn = Firebase.auth.currentUser
+                if (signedIn != null) {
+                    ParentAccessGate.markGuardianVerifiedForUid(context, signedIn.uid)
+                }
+                currentUser = signedIn
+            }
+        )
     } else {
         // Key composition AND ViewModel by authenticated UID to isolate state across account switches.
         key(user.uid) {
@@ -290,6 +302,9 @@ private fun AuthenticatedMeebaApp(
                     currentUserId = currentUserId,
                     safetyCoordinator = com.example.data.SafetyEventCoordinator(
                         notificationDispatcher = com.example.data.AndroidSafetyNotificationDispatcher(app)
+                    ),
+                    liveRoleEngine = com.example.ai.LiveRoleConversationEngine(
+                        audioTransport = com.example.audio.LiveAudioDuplexController(app)
                     )
                 )
             }
@@ -306,6 +321,7 @@ private fun AuthenticatedMeebaApp(
     val progressReportsState by viewModel.activeProgressReportsState.collectAsStateWithLifecycle()
     val safetyAuditLogsState by viewModel.safetyAuditLogsState.collectAsStateWithLifecycle()
     val guardianPreferences by viewModel.guardianPreferencesState.collectAsStateWithLifecycle()
+    val guardianPreferencesError by viewModel.guardianPreferencesError.collectAsStateWithLifecycle()
     val engineState by viewModel.engineState.collectAsStateWithLifecycle()
     val missionGenState by viewModel.missionGenState.collectAsStateWithLifecycle()
     val evalRunState by viewModel.evalRunState.collectAsStateWithLifecycle()
@@ -321,6 +337,18 @@ private fun AuthenticatedMeebaApp(
     val recentDiagnostics by viewModel.recentDiagnostics.collectAsStateWithLifecycle()
     val latestDiagnostic by viewModel.latestDiagnostic.collectAsStateWithLifecycle()
     val appCheckStatus by viewModel.appCheckStatus.collectAsStateWithLifecycle()
+    val remoteConfig by com.example.config.RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
+
+    val remoteConfigRepo = remember(context, currentUserId) {
+        val dbId = context.getString(R.string.firestore_database_id)
+        com.example.config.RemoteAppConfigRepository(FirebaseFirestore.getInstance(dbId))
+    }
+    DisposableEffect(currentUserId, remoteConfigRepo) {
+        remoteConfigRepo.startSyncIfSignedIn(expectedUid = currentUserId)
+        onDispose {
+            remoteConfigRepo.stopSync()
+        }
+    }
 
     LaunchedEffect(
         currentUserId,
@@ -345,16 +373,18 @@ private fun AuthenticatedMeebaApp(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Parent Hub security state: strictly in-memory TTL, auto-locks on background/restart.
-    // Device PIN knowledge by a child CANNOT unlock Parent Hub — real Google re-auth is mandatory.
-    var parentUnlockedUntilMs by remember { mutableStateOf(0L) }
+    // One-time parent verification per signed-in UID: stays active across background/restart
+    // and normal Parent Hub / Safety Guard actions. Parent verification is asked during Sign Out.
+    var isGuardianVerified by remember(context, currentUserId) {
+        mutableStateOf(ParentAccessGate.isGuardianVerifiedForUid(context, currentUserId))
+    }
     var isVerifyingParent by remember { mutableStateOf(false) }
+    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                parentUnlockedUntilMs = 0L
                 isVerifyingParent = false
                 viewModel.stopLiveOnBackground()
             }
@@ -364,7 +394,7 @@ private fun AuthenticatedMeebaApp(
     }
 
     fun requireParentAccess(forceFresh: Boolean = false, onVerified: () -> Unit) {
-        if (!forceFresh && ParentAccessGate.canAccessParentRoute(parentUnlockedUntilMs)) {
+        if (!forceFresh && isGuardianVerified) {
             onVerified()
             return
         }
@@ -381,7 +411,8 @@ private fun AuthenticatedMeebaApp(
             try {
                 val res = ParentAccessGate.reauthenticateGuardianWithGoogle(activity, credentialManager)
                 res.onSuccess {
-                    parentUnlockedUntilMs = System.currentTimeMillis() + ParentAccessGate.UNLOCK_TTL_MS
+                    ParentAccessGate.markGuardianVerifiedForUid(context, currentUserId)
+                    isGuardianVerified = true
                     onVerified()
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar(
@@ -394,6 +425,45 @@ private fun AuthenticatedMeebaApp(
         }
     }
 
+    fun performVerifiedSignOut() {
+        requireParentAccess(forceFresh = true) {
+            ParentAccessGate.clearGuardianVerification(context)
+            isGuardianVerified = false
+            SpeakingAudioRecorder.clearAllLocalRecordings(context)
+            remoteConfigRepo.stopSync()
+            com.example.config.RemoteAppConfigStore.resetToBundledDefaults()
+            signOutFromGoogle(credentialManager, scope)
+        }
+    }
+
+    if (showSignOutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirmDialog = false },
+            title = { Text("Parent Sign-Out Verification") },
+            text = {
+                Text(
+                    "Confirm with your Google parent account to sign out of Meeba Speak. Local voice recordings on this device will be cleared."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutConfirmDialog = false
+                        performVerifiedSignOut()
+                    },
+                    modifier = Modifier.testTag("confirm_parent_sign_out_button")
+                ) {
+                    Text("Verify & Sign Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     LaunchedEffect(actionMessage) {
         val msg = actionMessage
         if (!msg.isNullOrBlank()) {
@@ -404,18 +474,14 @@ private fun AuthenticatedMeebaApp(
 
     val learnersList = (learnersState as? UiState.Success)?.data ?: emptyList()
     val activeLearner = learnersList.firstOrNull { it.id == selectedLearnerId } ?: learnersList.firstOrNull()
-    var handledProtoLaunchIntent by remember { mutableStateOf(false) }
-    LaunchedEffect(activeLearner?.id, handledProtoLaunchIntent) {
-        if (BuildConfig.DEBUG && !handledProtoLaunchIntent && activeLearner != null) {
+    var handledCoachV2LaunchIntent by remember { mutableStateOf(false) }
+    LaunchedEffect(activeLearner?.id, handledCoachV2LaunchIntent) {
+        if (BuildConfig.DEBUG && !handledCoachV2LaunchIntent && activeLearner != null) {
             val intent = context.findHostActivity()?.intent
             val openV2 = intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_AVATAR_V2, false) == true
-            val openProto = intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_AVATAR_PROTOTYPE, false) == true
             if (openV2) {
-                handledProtoLaunchIntent = true
+                handledCoachV2LaunchIntent = true
                 destination = AppDestination.CoachV2(activeLearner)
-            } else if (openProto) {
-                handledProtoLaunchIntent = true
-                destination = AppDestination.AvatarPrototype(activeLearner)
             }
         }
     }
@@ -474,6 +540,41 @@ private fun AuthenticatedMeebaApp(
         }
     }
 
+    if (com.example.config.RemoteAppConfigPolicy.isMaintenanceBlocking(remoteConfig.global)) {
+        RemoteConfigGateScreen(
+            title = "Short Maintenance Break",
+            message = com.example.config.RemoteAppConfigPolicy.maintenanceMessage(remoteConfig.global),
+            onSignOut = {
+                scope.launch {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        ParentAccessGate.clearGuardianVerification(context)
+                        remoteConfigRepo.stopSync()
+                        com.example.config.RemoteAppConfigStore.resetToBundledDefaults()
+                        Firebase.auth.signOut()
+                    }
+                }
+            }
+        )
+        return
+    }
+    if (!com.example.config.RemoteAppConfigPolicy.isAppVersionSupported(BuildConfig.VERSION_CODE, remoteConfig.global)) {
+        RemoteConfigGateScreen(
+            title = "Update Required",
+            message = "Please update Meeba Speak to the latest version (build ${remoteConfig.global.minSupportedVersionCode}+) to keep practicing safely.",
+            onSignOut = {
+                scope.launch {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        ParentAccessGate.clearGuardianVerification(context)
+                        remoteConfigRepo.stopSync()
+                        com.example.config.RemoteAppConfigStore.resetToBundledDefaults()
+                        Firebase.auth.signOut()
+                    }
+                }
+            }
+        )
+        return
+    }
+
     when (val dest = destination) {
         is AppDestination.MissionPlayer -> {
             ChildMissionPlayerScreen(
@@ -526,7 +627,7 @@ private fun AuthenticatedMeebaApp(
         }
 
         AppDestination.ParentHub -> {
-            if (!ParentAccessGate.canAccessParentRoute(parentUnlockedUntilMs)) {
+            if (!isGuardianVerified) {
                 LaunchedEffect(Unit) {
                     destination = AppDestination.ChildShell
                 }
@@ -536,7 +637,6 @@ private fun AuthenticatedMeebaApp(
                     learners = learnersList,
                     activeLearner = activeLearner,
                     onBackToChildView = {
-                        parentUnlockedUntilMs = 0L
                         destination = AppDestination.ChildShell
                     },
                 onOpenLearners = {
@@ -569,9 +669,7 @@ private fun AuthenticatedMeebaApp(
                 },
                 onOpenSafetyGuard = { destination = AppDestination.SafetyGuard },
                     onSignOut = {
-                        parentUnlockedUntilMs = 0L
-                        SpeakingAudioRecorder.clearAllLocalRecordings(context)
-                        signOutFromGoogle(credentialManager, scope)
+                        showSignOutConfirmDialog = true
                     },
                     unifiedReport = unifiedReport,
                     weeklyPlan7 = weeklyPlan7,
@@ -1037,7 +1135,7 @@ private fun AuthenticatedMeebaApp(
         }
 
         AppDestination.SafetyGuard -> {
-            if (!ParentAccessGate.canAccessParentRoute(parentUnlockedUntilMs)) {
+            if (!isGuardianVerified) {
                 LaunchedEffect(Unit) {
                     destination = AppDestination.ChildShell
                 }
@@ -1052,73 +1150,22 @@ private fun AuthenticatedMeebaApp(
                     onReviewAuditLog = viewModel::reviewSafetyAuditLog,
                     onDeleteAuditLog = viewModel::deleteSafetyAuditLog,
                     onUpdatePreferences = { alerts, summary, consent ->
-                        if (GuardianConsentPolicy.isAiProcessingAllowed(guardianPreferences) && !consent) {
-                            requireParentAccess(forceFresh = true) {
-                                viewModel.updateGuardianPreferences(alerts, summary, consent)
-                            }
-                        } else {
-                            viewModel.updateGuardianPreferences(alerts, summary, consent)
-                        }
+                        viewModel.updateGuardianPreferences(alerts, summary, consent)
                     },
                     onExportAllData = { onReady ->
-                        requireParentAccess(forceFresh = true) {
-                            viewModel.exportAllAccountData(onReady)
-                        }
+                        viewModel.exportAllAccountData(onReady)
                     },
                     onPurgeExpiredLogs = viewModel::purgeExpiredSafetyLogs,
                     onRevokeConsentAndDeleteAll = {
-                        requireParentAccess(forceFresh = true) {
-                            SpeakingAudioRecorder.clearAllLocalRecordings(context)
-                            viewModel.revokeConsentAndDeleteAllData {
-                                parentUnlockedUntilMs = 0L
-                                destination = AppDestination.ChildShell
-                            }
+                        SpeakingAudioRecorder.clearAllLocalRecordings(context)
+                        viewModel.revokeConsentAndDeleteAllData {
+                            destination = AppDestination.ChildShell
                         }
                     },
                     recentDiagnostics = recentDiagnostics,
-                    appCheckStatus = appCheckStatus
-                )
-            }
-        }
-
-        is AppDestination.AvatarPrototype -> {
-            if (!BuildConfig.DEBUG) {
-                LaunchedEffect(Unit) {
-                    destination = AppDestination.ChildShell
-                }
-            } else {
-                com.example.avatarprototype.ProtoCoachAvatarScreen(
-                    learner = dest.learner,
-                    liveSessionState = liveSessionState,
-                    aiConsentGranted = GuardianConsentPolicy.isAiProcessingAllowed(guardianPreferences),
-                    livePlaybackMonitor = viewModel.livePlaybackAudioMonitor(),
-                    onBack = {
-                        viewModel.stopLiveOnBackground()
-                        destination = AppDestination.ChildShell
-                    },
-                    onStartLiveSession = { topic, language ->
-                        viewModel.startLiveCoachSession(
-                            learner = dest.learner,
-                            topic = topic,
-                            language = language
-                        )
-                    },
-                    onToggleLiveMute = viewModel::toggleLiveMicMute,
-                    onInterruptLiveAi = viewModel::interruptLiveAi,
-                    onFinishLiveSession = { viewModel.finishLiveCoachSession(dest.learner) },
-                    onStopLiveOnBackground = viewModel::stopLiveOnBackground,
-                    onSwitchToTurnBased = {
-                        viewModel.stopLiveForModeSwitch()
-                        viewModel.resetCoachSession()
-                        destination = AppDestination.SpeakingCoach(
-                            learner = dest.learner,
-                            missionTopic = "My School",
-                            returnToChild = true
-                        )
-                    },
-                    onOpenParentSafety = {
-                        requireParentAccess { destination = AppDestination.SafetyGuard }
-                    }
+                    appCheckStatus = appCheckStatus,
+                    guardianPreferencesError = guardianPreferencesError,
+                    externalSnackbarHostState = snackbarHostState
                 )
             }
         }
@@ -1181,8 +1228,7 @@ private fun AuthenticatedMeebaApp(
                         destination = AppDestination.ChildShell
                     },
                     onSignOut = {
-                        SpeakingAudioRecorder.clearAllLocalRecordings(context)
-                        signOutFromGoogle(credentialManager, scope)
+                        showSignOutConfirmDialog = true
                     }
                 )
             } else {
@@ -1411,7 +1457,7 @@ private fun AuthenticatedMeebaApp(
         }
 
         AppDestination.ParentTools -> {
-            if (!ParentAccessGate.canAccessParentRoute(parentUnlockedUntilMs)) {
+            if (!isGuardianVerified) {
                 LaunchedEffect(Unit) {
                     destination = AppDestination.ChildShell
                 }
@@ -1505,8 +1551,7 @@ private fun AuthenticatedMeebaApp(
                                     parentTab = ParentTab.ENGINE
                                 },
                                 onSignOut = {
-                                    SpeakingAudioRecorder.clearAllLocalRecordings(context)
-                                    signOutFromGoogle(credentialManager, scope)
+                                    showSignOutConfirmDialog = true
                                 }
                             )
 
@@ -1614,4 +1659,45 @@ private fun parentTabIcon(tab: ParentTab, selected: Boolean) = when (tab) {
     ParentTab.EVALUATE -> if (selected) Icons.Rounded.GraphicEq else Icons.Outlined.GraphicEq
     ParentTab.ENGINE -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
     ParentTab.CURRICULUM -> if (selected) Icons.AutoMirrored.Rounded.MenuBook else Icons.AutoMirrored.Outlined.MenuBook
+}
+
+@Composable
+private fun RemoteConfigGateScreen(
+    title: String,
+    message: String,
+    onSignOut: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(24.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = onSignOut,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Sign Out")
+            }
+        }
+    }
 }

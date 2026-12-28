@@ -190,9 +190,16 @@ fun StoryWorldScreen(
         )
     }
 
-    LaunchedEffect(selectedLanguage) {
+    val remoteConfigSnapshot by com.example.config.RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        selectedLanguage,
+        remoteConfigSnapshot.storyTts,
+        remoteConfigSnapshot.featureFlags.enableStoryCloudTts
+    ) {
         playerController.updateRouter(
-            com.example.storytelling.TtsRoutingConfig().buildRouter(
+            com.example.storytelling.TtsRoutingConfig(
+                remoteCloudEnabled = remoteConfigSnapshot.featureFlags.enableStoryCloudTts ?: true
+            ).buildRouter(
                 language = selectedLanguage,
                 cacheManager = storyCacheManager
             )

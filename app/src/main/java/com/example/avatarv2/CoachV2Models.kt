@@ -6,10 +6,23 @@ package com.example.avatarv2
  */
 object CoachV2Spec {
     const val ASSET_PATH = "avatar_v2/meeba_coach_v2.glb"
+    const val COACH_MESHY_ASSET_PATH = "avatar_v2/meeba_coach_meshy_rigged.glb"
     const val LOG_TAG = "MeebaCoachV2"
     const val SAMPLE_RATE_HZ = 24_000
     const val TARGET_FRAME_INTERVAL_MS = 33L // ~30 fps cap
     const val MAX_SESSION_SECONDS = 8 * 60
+
+    fun assetPathForRole(
+        roleId: com.example.data.AIRoleId,
+        remoteAssetKey: String? = null
+    ): String {
+        val normalized = remoteAssetKey?.trim()?.lowercase().orEmpty()
+        return when (normalized) {
+            "bundled_v2", "meeba_coach_v2" -> ASSET_PATH
+            "bundled_meshy", "meeba_coach_meshy_rigged" -> COACH_MESHY_ASSET_PATH
+            else -> COACH_MESHY_ASSET_PATH
+        }
+    }
 }
 
 enum class CoachV2State(val displayLabel: String) {
@@ -190,5 +203,7 @@ data class CoachV2Diagnostics(
     val surfaceSize: String = "0x0",
     val framesRendered: Long = 0L,
     val fps: Float = 0f,
-    val error: String? = null
+    val error: String? = null,
+    val loadedAssetPath: String = "",
+    val fallbackReason: String? = null
 )

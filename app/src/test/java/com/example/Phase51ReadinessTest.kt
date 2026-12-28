@@ -224,6 +224,21 @@ class Phase51ReadinessTest {
         )
     }
 
+    @Test
+    fun guardianVerification_persistsPerUidAndClearsOnSignOut() {
+        val context = RuntimeEnvironment.getApplication()
+        ParentAccessGate.clearGuardianVerification(context)
+        assertFalse(ParentAccessGate.isGuardianVerifiedForUid(context, "uid_parent_1"))
+
+        ParentAccessGate.markGuardianVerifiedForUid(context, "uid_parent_1", nowMs = 1_000L)
+        assertTrue(ParentAccessGate.isGuardianVerifiedForUid(context, "uid_parent_1"))
+        assertFalse(ParentAccessGate.isGuardianVerifiedForUid(context, "uid_parent_2"))
+        assertFalse(ParentAccessGate.isGuardianVerifiedForUid(context, ""))
+
+        ParentAccessGate.clearGuardianVerification(context)
+        assertFalse(ParentAccessGate.isGuardianVerifiedForUid(context, "uid_parent_1"))
+    }
+
     // ---------------------------------------------------------
     // 4. Audio Recording Interruption, Corruption & Cleanup
     // ---------------------------------------------------------

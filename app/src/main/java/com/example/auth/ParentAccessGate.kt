@@ -25,17 +25,52 @@ private const val TAG = "MeebaParentGate"
 /**
  * Real guardian access-control helper for Parent Hub entry and sensitive operations.
  *
- * Security model (Phase 5.1 hardened):
+ * Security model:
  * - Never relies on a hardcoded PIN, bypassable math puzzle, OR shared device PIN.
  * - A child who knows the family phone/tablet PIN MUST NOT be able to impersonate a guardian.
- * - All Parent Hub entry and sensitive operations (consent changes, export, delete-all)
- *   require real Firebase + Google Account re-authentication matching the signed-in guardian UID.
- * - Unlocked state is strictly in-memory with a short TTL and clears immediately on background/restart.
+ * - Real Firebase + Google Account authentication establishes guardian identity once per sign-in
+ *   session (persisted strictly for the signed-in UID until sign-out or account data reset),
+ *   and re-verification is requested before signing out.
  */
 object ParentAccessGate {
 
-    const val UNLOCK_TTL_MS = 5 * 60 * 1000L // 5 minutes while app stays foreground
+    const val UNLOCK_TTL_MS = 5 * 60 * 1000L // kept for pure TTL helper callers/tests
     const val REQUIRES_GUARDIAN_GOOGLE_REAUTH = true
+    private const val PREFS_NAME = "meeba_guardian_session"
+    private const val KEY_VERIFIED_UID = "verified_guardian_uid"
+    private const val KEY_VERIFIED_AT_MS = "verified_guardian_at_ms"
+
+    fun isGuardianVerifiedForUid(context: Context, uid: String?): Boolean {
+        val cleanUid = uid?.trim().orEmpty()
+        if (cleanUid.isEmpty()) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val storedUid = prefs.getString(KEY_VERIFIED_UID, null)
+        return storedUid == cleanUid
+    }
+
+    fun markGuardianVerifiedForUid(
+        context: Context,
+        uid: String?,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val cleanUid = uid?.trim().orEmpty()
+        if (cleanUid.isEmpty()) return
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_VERIFIED_UID, cleanUid)
+            .putLong(KEY_VERIFIED_AT_MS, nowMs)
+            .apply()
+    }
+
+    fun clearGuardianVerification(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_VERIFIED_UID)
+            .remove(KEY_VERIFIED_AT_MS)
+            .apply()
+    }
 
     fun isSessionUnlocked(
         unlockedUntilMs: Long,

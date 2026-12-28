@@ -118,13 +118,15 @@ fun SafetyGuardScreen(
     onPurgeExpiredLogs: () -> Unit = {},
     onRevokeConsentAndDeleteAll: () -> Unit = {},
     recentDiagnostics: List<MeebaErrorDiagnostic> = emptyList(),
-    appCheckStatus: String = ""
+    appCheckStatus: String = "",
+    guardianPreferencesError: String? = null,
+    externalSnackbarHostState: SnackbarHostState? = null
 ) {
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = externalSnackbarHostState ?: remember { SnackbarHostState() }
 
     var contentText by remember { mutableStateOf("") }
     var sourceType by remember { mutableStateOf(SafetySourceType.USER_INPUT) }
@@ -471,6 +473,9 @@ fun SafetyGuardScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             val consentActive = GuardianConsentPolicy.isAiProcessingAllowed(guardianPreferences)
+                            if (!guardianPreferencesError.isNullOrBlank()) {
+                                InlineErrorBanner(message = guardianPreferencesError)
+                            }
                             EditorialBadge(
                                 text = if (consentActive) "Explicit AI Consent Active" else "AI Paused — Consent Required",
                                 backgroundColor = if (consentActive) VerifiedGreenBg else UnknownAmberBg,
@@ -484,7 +489,7 @@ fun SafetyGuardScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("AI Processing Consent", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "Off by default for new and unconsented accounts. Purpose: ${GuardianConsentPolicy.AI_PROCESSING_PURPOSE_DESCRIPTION}",
+                                        "One-time opt-in (stays saved for this account until revoked). Purpose: ${GuardianConsentPolicy.AI_PROCESSING_PURPOSE_DESCRIPTION}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -507,7 +512,7 @@ fun SafetyGuardScreen(
                                     append("Policy ${SafetyPolicyConstants.CONSENT_POLICY_VERSION}")
                                     guardianPreferences.consentUpdatedAt?.let { ts ->
                                         append(" • Updated ${formatTimestamp(ts)}")
-                                    } ?: append(" • No affirmative consent recorded yet")
+                                    } ?: append(" • Turn on once to enable AI across all activities")
                                     append("\nMicrophone access is separate from AI consent: children can record and play back locally even when AI processing is paused.")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -542,7 +547,7 @@ fun SafetyGuardScreen(
                             }
 
                             Text(
-                                text = "Audio Retention Limitation: Voice clips are stored only in private temporary app cache on this device (never uploaded to Firestore or cloud backup) and are cleared on retake, screen exit, sign-out, consent revocation, or after 24 hours. Safety logs retention window: ${SafetyPolicyConstants.DEFAULT_RETENTION_DAYS} days (TTL via expireAt). Parent Hub access requires Google account re-authentication; device PIN alone cannot unlock parent controls.",
+                                text = "Audio Retention Limitation: Voice clips are stored only in private temporary app cache on this device (never uploaded to Firestore or cloud backup) and are cleared on retake, screen exit, sign-out, consent revocation, or after 24 hours. Safety logs retention window: ${SafetyPolicyConstants.DEFAULT_RETENTION_DAYS} days (TTL via expireAt). One-time parent consent stays saved until revoked or deleted; parent verification is requested when signing out.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

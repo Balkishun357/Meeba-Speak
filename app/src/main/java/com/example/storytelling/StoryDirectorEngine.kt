@@ -146,15 +146,21 @@ class StoryDirectorEngine {
         }
 
         val rawJson = try {
+            val routing = com.example.config.RemoteAppConfigStore.resolveEngine("StoryDirectorEngine")
+            if (!routing.enabled) {
+                return directDeterministically(story, language, narratorId, ageBand, bedtimeMode)
+            }
+            val primaryLvl = com.example.ai.RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+            val fallbackLvl = com.example.ai.RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
             val (_, json) = AiRetryAndFailoverExecutor.default.execute(
                 component = "StoryDirectorEngine",
                 operation = "directWithAi",
-                primaryModel = PRIMARY_MODEL,
-                fallbackModel = FALLBACK_MODEL,
+                primaryModel = routing.primaryModel,
+                fallbackModel = routing.fallbackModel,
                 primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                 fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
-                onPrimaryCall = { collectStream(primaryModel, prompt) },
-                onFallbackCall = { collectStream(fallbackModel, prompt) }
+                onPrimaryCall = { collectStream(buildModel(routing.primaryModel, primaryLvl), prompt) },
+                onFallbackCall = { collectStream(buildModel(routing.fallbackModel, fallbackLvl), prompt) }
             )
             json
         } catch (ce: CancellationException) {

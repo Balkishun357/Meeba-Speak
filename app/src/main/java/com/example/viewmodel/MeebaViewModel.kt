@@ -246,11 +246,23 @@ class MeebaViewModel(
                 initialValue = UiState.Loading
             )
 
+    private val _guardianPreferencesError = MutableStateFlow<String?>(null)
+    val guardianPreferencesError: StateFlow<String?> = _guardianPreferencesError.asStateFlow()
+
     val guardianPreferencesState: StateFlow<GuardianPreferences> =
-        repository.observeGuardianPreferences(currentUserId)
+        repository.observeGuardianPreferencesChecked(currentUserId)
+            .map { result ->
+                result.onSuccess {
+                    _guardianPreferencesError.value = null
+                }.onFailure { err ->
+                    _guardianPreferencesError.value =
+                        parentFacingFailure(err, "MeebaViewModel", "observeGuardianPreferences", reportIfUnwrapped = false)
+                }
+                result.getOrDefault(GuardianPreferences(userId = currentUserId))
+            }
             .stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                started = SharingStarted.Eagerly,
                 initialValue = GuardianPreferences(userId = currentUserId)
             )
 
@@ -1041,6 +1053,19 @@ class MeebaViewModel(
             )
             return
         }
+        val globalCfg = com.example.config.RemoteAppConfigStore.current.global
+        if (com.example.config.RemoteAppConfigPolicy.isMaintenanceBlocking(globalCfg)) {
+            _coachSessionState.value = _coachSessionState.value.copy(
+                errorMessage = com.example.config.RemoteAppConfigPolicy.maintenanceMessage(globalCfg)
+            )
+            return
+        }
+        if (!com.example.config.RemoteAppConfigPolicy.isAppVersionSupported(com.example.BuildConfig.VERSION_CODE, globalCfg)) {
+            _coachSessionState.value = _coachSessionState.value.copy(
+                errorMessage = "Please update Meeba Speak to the latest version to continue."
+            )
+            return
+        }
         if (!com.example.audio.RoleVoiceCapabilities.reportForRole(AIRoleId.COACH, ttsReady = true).nativeRealtimeAvailable) {
             _coachSessionState.value = _coachSessionState.value.copy(errorMessage = "Live coach preview is currently disabled.")
             return
@@ -1077,6 +1102,19 @@ class MeebaViewModel(
         if (!AIRoleRegistry.isRoleAvailableForStage(current.roleId, stage)) {
             _roleSessionState.value = current.copy(
                 errorMessage = "${AIRoleRegistry.roleById(current.roleId).title} is not available for ${stage.title}."
+            )
+            return
+        }
+        val globalCfg = com.example.config.RemoteAppConfigStore.current.global
+        if (com.example.config.RemoteAppConfigPolicy.isMaintenanceBlocking(globalCfg)) {
+            _roleSessionState.value = current.copy(
+                errorMessage = com.example.config.RemoteAppConfigPolicy.maintenanceMessage(globalCfg)
+            )
+            return
+        }
+        if (!com.example.config.RemoteAppConfigPolicy.isAppVersionSupported(com.example.BuildConfig.VERSION_CODE, globalCfg)) {
+            _roleSessionState.value = current.copy(
+                errorMessage = "Please update Meeba Speak to the latest version to continue."
             )
             return
         }
@@ -1371,6 +1409,27 @@ class MeebaViewModel(
         missionContext: String = ""
     ) {
         if (_coachSessionState.value.isLoading) return
+        val globalCfg = com.example.config.RemoteAppConfigStore.current.global
+        if (com.example.config.RemoteAppConfigPolicy.isMaintenanceBlocking(globalCfg)) {
+            _coachSessionState.value = CoachSessionUiState(
+                stage = CoachStage.READY,
+                topic = topic,
+                language = language,
+                missionContext = missionContext,
+                errorMessage = com.example.config.RemoteAppConfigPolicy.maintenanceMessage(globalCfg)
+            )
+            return
+        }
+        if (!com.example.config.RemoteAppConfigPolicy.isAppVersionSupported(com.example.BuildConfig.VERSION_CODE, globalCfg)) {
+            _coachSessionState.value = CoachSessionUiState(
+                stage = CoachStage.READY,
+                topic = topic,
+                language = language,
+                missionContext = missionContext,
+                errorMessage = "Please update Meeba Speak to the latest version to continue."
+            )
+            return
+        }
         if (!isAiConsentGranted()) {
             _coachSessionState.value = CoachSessionUiState(
                 stage = CoachStage.READY,
@@ -1928,12 +1987,15 @@ class MeebaViewModel(
                 consentAction = action
             )
             result.onSuccess {
+                _guardianPreferencesError.value = null
                 if (!safeguardingAlertsEnabled || !aiProcessingConsentGranted) {
                     repository.deactivateAllNotificationTokens()
                 }
                 _actionMessage.value = "Guardian preferences saved."
             }.onFailure { err ->
-                _actionMessage.value = parentFacingFailure(err, "MeebaViewModel", "updateGuardianPreferences", reportIfUnwrapped = false)
+                val message = parentFacingFailure(err, "MeebaViewModel", "updateGuardianPreferences", reportIfUnwrapped = false)
+                _guardianPreferencesError.value = message
+                _actionMessage.value = message
             }
         }
     }

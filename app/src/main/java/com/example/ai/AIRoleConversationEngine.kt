@@ -339,15 +339,21 @@ class AIRoleConversationEngine {
         val prompt = RolePromptFactory.buildTurnPrompt(sanitizedRequest, learnerName)
 
         return try {
+            val routing = RemoteEngineRoutingHelper.resolve("AIRoleConversationEngine")
+            if (!routing.enabled) {
+                return Result.failure(IllegalStateException("This AI practice role engine is temporarily paused for updates."))
+            }
+            val primaryLvl = RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+            val fallbackLvl = RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
             val (usedModel, rawJson) = AiRetryAndFailoverExecutor.default.execute(
                 component = "AIRoleConversationEngine",
                 operation = "nextTurn",
-                primaryModel = PRIMARY_MODEL,
-                fallbackModel = FALLBACK_MODEL,
+                primaryModel = routing.primaryModel,
+                fallbackModel = routing.fallbackModel,
                 primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                 fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
                 onPrimaryCall = {
-                    val model = buildModel(PRIMARY_MODEL, ThinkingLevel.LOW, systemInstruction)
+                    val model = buildModel(routing.primaryModel, primaryLvl, systemInstruction)
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
@@ -356,7 +362,7 @@ class AIRoleConversationEngine {
                     buffer.toString()
                 },
                 onFallbackCall = {
-                    val model = buildModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL, systemInstruction)
+                    val model = buildModel(routing.fallbackModel, fallbackLvl, systemInstruction)
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text

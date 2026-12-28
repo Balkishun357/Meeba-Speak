@@ -202,16 +202,22 @@ class LearnerIntelligenceEngine {
 
         val prompt = buildPrompt(redactedLearner, redactedEvidence, previousReport)
         return try {
+            val routing = RemoteEngineRoutingHelper.resolve("LearnerIntelligenceEngine")
+            if (!routing.enabled) {
+                return Result.failure(IllegalStateException("Learner intelligence is temporarily paused for updates."))
+            }
+            val primaryLvl = RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+            val fallbackLvl = RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
             val (usedModel, rawJson) = AiRetryAndFailoverExecutor.default.execute(
                 component = "LearnerIntelligenceEngine",
                 operation = "analyze",
-                primaryModel = PRIMARY_MODEL,
-                fallbackModel = FALLBACK_MODEL,
+                primaryModel = routing.primaryModel,
+                fallbackModel = routing.fallbackModel,
                 primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                 fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
                 onPrimaryCall = {
                     val buffer = StringBuilder()
-                    primaryModel.generateContentStream(prompt).collect { chunk ->
+                    buildModel(routing.primaryModel, primaryLvl).generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
                         if (!delta.isNullOrEmpty()) {
                             buffer.append(delta)
@@ -222,7 +228,7 @@ class LearnerIntelligenceEngine {
                 },
                 onFallbackCall = {
                     val buffer = StringBuilder()
-                    fallbackModel.generateContentStream(prompt).collect { chunk ->
+                    buildModel(routing.fallbackModel, fallbackLvl).generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
                         if (!delta.isNullOrEmpty()) {
                             buffer.append(delta)

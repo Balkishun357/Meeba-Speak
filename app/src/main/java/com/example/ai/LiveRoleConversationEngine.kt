@@ -93,10 +93,22 @@ object LiveConversationFeatureGate {
     fun isLiveEnabledForRole(
         roleId: AIRoleId,
         allowRemainingRoles: Boolean = ENABLE_LIVE_ALL_ROLES_PREVIEW
-    ): Boolean = when (roleId) {
-        AIRoleId.COACH -> ENABLE_LIVE_COACH_PREVIEW
-        else -> allowRemainingRoles
+    ): Boolean {
+        val snap = com.example.config.RemoteAppConfigStore.current
+        return com.example.config.RemoteAppConfigPolicy.isLiveAllowedForRole(
+            roleId = roleId,
+            flags = snap.featureFlags,
+            roleConfig = snap.roles[roleId],
+            defaultCoachEnabled = ENABLE_LIVE_COACH_PREVIEW,
+            defaultAllRolesEnabled = allowRemainingRoles
+        )
     }
+
+    fun effectivePrimaryModel(): String =
+        com.example.config.RemoteAppConfigStore.effectiveLivePrimaryModel()
+
+    fun effectiveMaxSessionDurationMs(): Long =
+        com.example.config.RemoteAppConfigStore.effectiveMaxLiveSessionDurationMs()
 }
 
 enum class LiveConnectionPhase {
@@ -580,6 +592,18 @@ class LiveRoleConversationEngine(
         onSafetyEvent: (suspend (SafetyDecision) -> Unit)? = null,
         allowAllRolesGateOverride: Boolean = LiveConversationFeatureGate.ENABLE_LIVE_ALL_ROLES_PREVIEW
     ): Result<Unit> {
+        val globalCfg = com.example.config.RemoteAppConfigStore.current.global
+        if (com.example.config.RemoteAppConfigPolicy.isMaintenanceBlocking(globalCfg)) {
+            return Result.failure(
+                IllegalStateException(com.example.config.RemoteAppConfigPolicy.maintenanceMessage(globalCfg))
+            )
+        }
+        if (!com.example.config.RemoteAppConfigPolicy.isAppVersionSupported(com.example.BuildConfig.VERSION_CODE, globalCfg)) {
+            return Result.failure(
+                IllegalStateException("Please update Meeba Speak to the latest version to continue.")
+            )
+        }
+
         val capability = RoleVoiceCapabilities.reportForRole(
             roleId = request.roleId,
             ttsReady = true,
@@ -655,9 +679,16 @@ class LiveRoleConversationEngine(
         childTurnBuffer.clear()
         aiTurnBuffer.clear()
 
-        val resolvedLanguage = request.preferredLanguage.ifBlank { "Bilingual Hindi-English" }
+        val resolvedLanguage = request.preferredLanguage.ifBlank {
+            com.example.config.RemoteAppConfigStore.current.global.defaultLanguage.ifBlank { "Bilingual Hindi-English" }
+        }
         val resolvedLanguageMode = RolePromptFactory.resolveLiveLanguageMode(resolvedLanguage)
-        val resolvedModel = request.modelName.ifBlank { LiveConversationFeatureGate.LIVE_PRIMARY_MODEL }
+        val resolvedModel = when {
+            request.modelName.isBlank() ||
+                request.modelName == LiveConversationFeatureGate.LIVE_PRIMARY_MODEL ->
+                LiveConversationFeatureGate.effectivePrimaryModel()
+            else -> request.modelName
+        }
 
         _state.value = LiveConversationUiState(
             roleId = request.roleId,
@@ -1172,15 +1203,24 @@ class LiveRoleConversationEngine(
 
     private fun startDurationTimer() {
         timerJob?.cancel()
+        val effectiveLimitMs = if (maxSessionDurationMs == LiveConversationFeatureGate.MAX_SESSION_DURATION_MS) {
+            LiveConversationFeatureGate.effectiveMaxSessionDurationMs()
+        } else {
+            maxSessionDurationMs.coerceIn(
+                com.example.config.RemoteAppConfigConstants.MIN_LIVE_SESSION_SECONDS * 1000L,
+                com.example.config.RemoteAppConfigConstants.MAX_LIVE_SESSION_SECONDS * 1000L
+            )
+        }
         timerJob = parentScope.launch {
             val startMs = System.currentTimeMillis()
             while (isActive && _state.value.isActive) {
                 delay(1_000L)
                 val elapsedMs = System.currentTimeMillis() - startMs
                 _state.value = _state.value.copy(elapsedSeconds = (elapsedMs / 1000L).toInt())
-                if (elapsedMs >= maxSessionDurationMs) {
+                if (elapsedMs >= effectiveLimitMs) {
+                    val mins = (effectiveLimitMs / 60_000L).coerceAtLeast(1L)
                     _state.value = _state.value.copy(
-                        goAwayWarning = "Session reached the 8-minute safety time limit. Wrap up cleanly!"
+                        goAwayWarning = "Session reached the ${mins}-minute safety time limit. Wrap up cleanly!"
                     )
                     finishSession()
                     break
@@ -1246,16 +1286,22 @@ class LiveRoleConversationEngine(
         )
     }
 
-    private fun voiceNameForRole(roleId: AIRoleId): String = when (roleId) {
-        AIRoleId.COACH -> "Kore"
-        AIRoleId.PAPA_LISTENER -> "Charon"
-        AIRoleId.MUMMY_QUESTIONER -> "Aoede"
-        AIRoleId.FRIEND -> "Puck"
-        AIRoleId.TEACHER -> "Kore"
-        AIRoleId.INTERVIEWER -> "Fenrir"
-        AIRoleId.AUDIENCE -> "Aoede"
-        AIRoleId.DEBATE_PARTNER -> "Charon"
-        AIRoleId.STORYTELLING_COACH -> "Aoede"
+    private fun voiceNameForRole(roleId: AIRoleId): String {
+        val defaultVoice = when (roleId) {
+            AIRoleId.COACH -> "Kore"
+            AIRoleId.PAPA_LISTENER -> "Charon"
+            AIRoleId.MUMMY_QUESTIONER -> "Aoede"
+            AIRoleId.FRIEND -> "Puck"
+            AIRoleId.TEACHER -> "Kore"
+            AIRoleId.INTERVIEWER -> "Fenrir"
+            AIRoleId.AUDIENCE -> "Aoede"
+            AIRoleId.DEBATE_PARTNER -> "Charon"
+            AIRoleId.STORYTELLING_COACH -> "Aoede"
+        }
+        return com.example.config.RemoteAppConfigPolicy.resolveVoiceName(
+            roleConfig = com.example.config.RemoteAppConfigStore.roleConfig(roleId),
+            fallbackVoice = defaultVoice
+        )
     }
 
     internal fun classifyLiveFailure(

@@ -2,6 +2,7 @@ package com.example.avatarv2
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,10 +73,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.ai.LiveConnectionPhase
 import com.example.ai.LiveConversationUiState
 import com.example.avatar.PlaybackAudioMonitor
+import com.example.config.RemoteAppConfigPolicy
+import com.example.config.RemoteAppConfigStore
+import com.example.config.RemoteAvatarAssetCache
+import com.example.data.AIRoleId
+import com.example.data.AIRoleRegistry
 import com.example.data.LearnerProfile
 import com.example.ui.theme.BerryError
 import com.example.ui.theme.BerryErrorContainer
@@ -87,7 +94,9 @@ import com.example.ui.theme.MutedInkOnSurfaceVariant
 import com.example.ui.theme.SoftCocoaInk
 import com.example.ui.theme.SoftOutlineVariant
 import com.example.ui.theme.SurfaceLowestLight
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Brand-new standalone AI Public Speaking Coach screen visually modeled on the
@@ -117,12 +126,176 @@ fun CoachV2Screen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val remoteSnapshot by RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
 
     var activeMode by remember { mutableStateOf(CoachV2Mode.SMILE) }
     var diag by remember { mutableStateOf(CoachV2Diagnostics()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var micDenied by remember { mutableStateOf<String?>(null) }
     var frame by remember { mutableStateOf(CoachV2Frame()) }
+
+    val coachRemoteConfig = remoteSnapshot.roles[AIRoleId.COACH]
+    val coachRoleDef = remember(remoteSnapshot) { AIRoleRegistry.roleById(AIRoleId.COACH) }
+    val coachAvatarBehavior = remember(coachRemoteConfig?.avatarCustomization) {
+        RemoteAppConfigPolicy.effectiveRoleCustomization(coachRemoteConfig)
+    }
+    val bundledAssetPath = remember(coachRemoteConfig?.avatarAssetKey) {
+        CoachV2Spec.assetPathForRole(AIRoleId.COACH, coachRemoteConfig?.avatarAssetKey)
+    }
+    val resolvedAsset = remember(remoteSnapshot) {
+        RemoteAppConfigPolicy.resolveAvatarAsset(
+            roleConfig = coachRemoteConfig,
+            flags = remoteSnapshot.featureFlags
+        )
+    }
+    val wantsCustom = resolvedAsset.useCustomUrl && !resolvedAsset.httpsUrl.isNullOrBlank()
+    val requestKey = remember(
+        wantsCustom,
+        resolvedAsset.httpsUrl,
+        resolvedAsset.expectedSha256,
+        resolvedAsset.avatarVersion,
+        resolvedAsset.avatarReleaseTag
+    ) {
+        if (wantsCustom) {
+            RemoteAvatarAssetCache.buildCacheKey(
+                httpsUrl = resolvedAsset.httpsUrl!!,
+                expectedSha256 = resolvedAsset.expectedSha256,
+                avatarVersion = resolvedAsset.avatarVersion,
+                avatarReleaseTag = resolvedAsset.avatarReleaseTag
+            )
+        } else {
+            null
+        }
+    }
+    val cachedCustomPath = remember(requestKey, resolvedAsset.httpsUrl, resolvedAsset.expectedSha256, resolvedAsset.avatarVersion, resolvedAsset.avatarReleaseTag) {
+        if (wantsCustom) {
+            RemoteAvatarAssetCache.peekCachedGlb(
+                context = context,
+                httpsUrl = resolvedAsset.httpsUrl!!,
+                expectedSha256 = resolvedAsset.expectedSha256,
+                avatarVersion = resolvedAsset.avatarVersion,
+                avatarReleaseTag = resolvedAsset.avatarReleaseTag
+            )?.absolutePath
+        } else {
+            null
+        }
+    }
+    var replacementState by remember {
+        val persistedLastWorking = RemoteAvatarAssetCache
+            .getLastWorkingCachedGlb(context, AIRoleId.COACH.code)?.absolutePath
+        mutableStateOf(
+            com.example.config.AvatarReplacementState.initial(
+                bundledAssetPath = bundledAssetPath,
+                wantsCustom = wantsCustom,
+                cachedTargetPath = cachedCustomPath,
+                lastWorkingCustomPath = persistedLastWorking
+            )
+        )
+    }
+    val effectiveAssetPath = replacementState.activePath
+    val effectiveGlbOverrides = if (resolvedAsset.shouldApplyGlbOverrides) resolvedAsset.glbOverrides else null
+    val surfaceFallbackPath = replacementState.lastWorkingCustomPath
+        ?.takeIf { it != effectiveAssetPath }
+        ?: bundledAssetPath
+    val isFetchingCustom = replacementState.isFetching
+    val customFetchFallbackReason = replacementState.fallbackReason
+    var lastCommittedLoadedPath by remember { mutableStateOf("") }
+
+    LaunchedEffect(
+        wantsCustom,
+        requestKey,
+        bundledAssetPath,
+        cachedCustomPath,
+        resolvedAsset.expectedSizeBytes,
+        resolvedAsset.shouldApplyGlbOverrides
+    ) {
+        val overrides = if (resolvedAsset.shouldApplyGlbOverrides) resolvedAsset.glbOverrides else null
+        replacementState = replacementState.onConfigResolved(
+            bundledAssetPath = bundledAssetPath,
+            wantsCustom = wantsCustom,
+            requestKey = requestKey,
+            cachedPath = cachedCustomPath,
+            overrides = overrides
+        )
+        Log.i(
+            CoachV2Spec.LOG_TAG,
+            "[coach_screen] role=COACH useCustom=$wantsCustom " +
+                "hasUrl=${!resolvedAsset.httpsUrl.isNullOrBlank()} " +
+                "shaPresent=${!resolvedAsset.expectedSha256.isNullOrBlank()} " +
+                "v=${resolvedAsset.avatarVersion.orEmpty()} tag=${resolvedAsset.avatarReleaseTag.orEmpty()} " +
+                "cached=${cachedCustomPath != null} applyOverrides=${resolvedAsset.shouldApplyGlbOverrides}"
+        )
+        if (!wantsCustom || requestKey == null) {
+            withContext(Dispatchers.IO) {
+                RemoteAvatarAssetCache.recordBundledActive(context, AIRoleId.COACH.code)
+            }
+            return@LaunchedEffect
+        }
+        if (cachedCustomPath != null && (cachedCustomPath == replacementState.activePath || cachedCustomPath == replacementState.pendingCandidatePath)) {
+            return@LaunchedEffect
+        }
+        if (requestKey == replacementState.failedRequestKey) {
+            return@LaunchedEffect
+        }
+        replacementState = replacementState.onDownloadStarted(requestKey)
+        val result = RemoteAvatarAssetCache.getOrFetchVerifiedGlbWithResult(
+            context = context,
+            httpsUrl = resolvedAsset.httpsUrl!!,
+            expectedSha256 = resolvedAsset.expectedSha256,
+            expectedSizeBytes = resolvedAsset.expectedSizeBytes,
+            avatarVersion = resolvedAsset.avatarVersion,
+            avatarReleaseTag = resolvedAsset.avatarReleaseTag
+        )
+        if (result.file != null) {
+            Log.i(
+                CoachV2Spec.LOG_TAG,
+                "[coach_screen] role=COACH custom GLB verified & staged (fromCache=${result.fromCache}, bytes=${result.file.length()})"
+            )
+            replacementState = replacementState.onDownloadSucceeded(
+                requestKey = requestKey,
+                verifiedLocalPath = result.file.absolutePath,
+                overrides = overrides
+            )
+        } else {
+            Log.w(
+                CoachV2Spec.LOG_TAG,
+                "[coach_screen] role=COACH custom GLB unavailable (${result.failureReason}); preserving ${replacementState.activePath}"
+            )
+            replacementState = replacementState.onDownloadFailed(
+                requestKey = requestKey,
+                bundledAssetPath = bundledAssetPath,
+                reason = result.failureReason
+            )
+        }
+    }
+
+    LaunchedEffect(diag.loadedAssetPath, diag.assetLoaded, diag.error) {
+        val loaded = diag.loadedAssetPath
+        if (!diag.assetLoaded || loaded.isBlank() || loaded == lastCommittedLoadedPath) return@LaunchedEffect
+        val isCustom = RemoteAvatarAssetCache.isLocalCachedAvatarPath(loaded)
+        val previousWorking = replacementState.lastWorkingCustomPath
+        lastCommittedLoadedPath = loaded
+        replacementState = replacementState.onFilamentLoaded(
+            loadedPath = loaded,
+            isCustomLocalPath = isCustom
+        )
+        withContext(Dispatchers.IO) {
+            if (isCustom) {
+                RemoteAvatarAssetCache.recordModelLoaded(
+                    context = context,
+                    roleIdCode = AIRoleId.COACH.code,
+                    activeFilePath = loaded,
+                    previousWorkingFilePath = previousWorking
+                )
+                RemoteAvatarAssetCache.pruneSupersededFiles(
+                    context = context,
+                    extraProtectedPathsOrNames = setOfNotNull(loaded, previousWorking)
+                )
+            } else if (!wantsCustom) {
+                RemoteAvatarAssetCache.recordBundledActive(context, AIRoleId.COACH.code)
+            }
+        }
+    }
 
     val tracker = remember { CoachV2AudioVisemeTracker() }
     val animator = remember { CoachV2Animator() }
@@ -150,7 +323,7 @@ fun CoachV2Screen(
         onBack()
     }
 
-    LaunchedEffect(activeMode, liveSessionState.phase, aiConsentGranted) {
+    LaunchedEffect(activeMode, liveSessionState.phase, aiConsentGranted, coachAvatarBehavior) {
         animator.reset()
         val startNs = withFrameNanos { it }
         while (true) {
@@ -165,9 +338,10 @@ fun CoachV2Screen(
                 isTrackPlaying = snap.isTrackPlaying,
                 wasInterrupted = snap.wasInterrupted,
                 consentGranted = aiConsentGranted,
-                playbackHeadFrame = snap.playbackHeadFrame
+                playbackHeadFrame = snap.playbackHeadFrame,
+                behavior = coachAvatarBehavior
             )
-            delay(CoachV2Spec.TARGET_FRAME_INTERVAL_MS)
+            delay(RemoteAppConfigStore.effectiveAvatarFrameIntervalMs())
         }
     }
 
@@ -223,12 +397,29 @@ fun CoachV2Screen(
             ) {
                 CoachV2AvatarSurface(
                     frame = frame,
+                    assetPath = effectiveAssetPath,
+                    fallbackAssetPath = surfaceFallbackPath,
+                    glbOverrides = effectiveGlbOverrides,
+                    pendingAssetPath = replacementState.pendingCandidatePath,
+                    pendingGlbOverrides = replacementState.pendingCandidateOverrides,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("coach_v2_surface"),
                     onDiagnostics = { d ->
                         diag = d
                         if (!d.error.isNullOrBlank()) errorMsg = d.error
+                    },
+                    onReplacementLoadResult = { candidatePath, success, reason ->
+                        if (success) {
+                            errorMsg = null
+                        } else {
+                            replacementState = replacementState.onFilamentReplacementFailed(
+                                candidatePath = candidatePath,
+                                requestKey = replacementState.pendingCandidateRequestKey,
+                                bundledAssetPath = bundledAssetPath,
+                                reason = reason
+                            )
+                        }
                     },
                     onError = { errorMsg = it }
                 )
@@ -276,7 +467,11 @@ fun CoachV2Screen(
                                 )
                         )
                         Text(
-                            text = if (errorMsg != null) "3D Error" else frame.state.displayLabel,
+                            text = when {
+                                errorMsg != null -> "3D Error"
+                                isFetchingCustom -> "Loading 3D…"
+                                else -> frame.state.displayLabel
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (errorMsg != null) BerryOnErrorContainer else SoftCocoaInk
@@ -382,13 +577,13 @@ fun CoachV2Screen(
                         }
                         Column {
                             Text(
-                                "AI Public Speaking Coach",
+                                coachRoleDef.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = SoftCocoaInk
                             )
                             Text(
-                                "AI बोलने के कोच",
+                                RemoteAppConfigPolicy.effectiveDisplayNameHindi(AIRoleId.COACH, coachRemoteConfig),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = LagoonPrimary
@@ -397,7 +592,7 @@ fun CoachV2Screen(
                     }
 
                     Text(
-                        "Your calm guide for clear, confident speech",
+                        coachRoleDef.tagline,
                         style = MaterialTheme.typography.bodyMedium,
                         color = SoftCocoaInk.copy(alpha = 0.85f)
                     )
@@ -560,11 +755,20 @@ fun CoachV2Screen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("coach_v2_debug_footer")
                         ) {
+                            val isCustomLoaded = diag.loadedAssetPath.isNotBlank() &&
+                                RemoteAvatarAssetCache.isLocalCachedAvatarPath(diag.loadedAssetPath)
+                            val sourceLabel = when {
+                                isCustomLoaded -> "CUSTOM"
+                                isFetchingCustom -> "FETCHING"
+                                else -> "BUNDLED"
+                            }
+                            val fbReason = customFetchFallbackReason ?: diag.fallbackReason
                             Text(
-                                text = "DEV v2 • GLB=${if (diag.assetLoaded) "${diag.assetBytes / 1024}KB" else "loading"} " +
+                                text = "DEV v2/$sourceLabel • GLB=${if (diag.assetLoaded) "${diag.assetBytes / 1024}KB" else "loading"} " +
                                     "• tex=${diag.embeddedTextureCount} • morphMeshes=${diag.morphEntityCount} " +
                                     "• ${diag.framesRendered}f (${"%.1f".format(diag.fps)} fps) • surf=${diag.surfaceSize} " +
-                                    "• sync=${if (frame.isLiveLipSyncActive) "LIVE" else activeMode.name}",
+                                    "• sync=${if (frame.isLiveLipSyncActive) "LIVE" else activeMode.name}" +
+                                    (fbReason?.let { " • fb=$it" } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MutedInkOnSurfaceVariant,

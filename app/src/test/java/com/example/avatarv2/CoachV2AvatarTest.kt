@@ -342,4 +342,166 @@ class CoachV2AvatarTest {
             com.example.avatar.CoachAvatarFeatureGate.setRemoteAvatarFlag(prev)
         }
     }
+
+    @Test
+    fun coachMeshyAsset_defaultForAllRolesWithExplicitV2RollbackAndValidGlb() {
+        AIRoleId.entries.forEach { role ->
+            assertEquals(
+                "All roles should default to the newer rigged Meshy GLB: $role",
+                CoachV2Spec.COACH_MESHY_ASSET_PATH,
+                CoachV2Spec.assetPathForRole(role)
+            )
+            assertEquals(
+                "Explicit bundled_v2 key should select rollback v2 GLB for $role",
+                CoachV2Spec.ASSET_PATH,
+                CoachV2Spec.assetPathForRole(role, "bundled_v2")
+            )
+            assertEquals(
+                "Explicit meeba_coach_v2 key should select rollback v2 GLB for $role",
+                CoachV2Spec.ASSET_PATH,
+                CoachV2Spec.assetPathForRole(role, "meeba_coach_v2")
+            )
+            assertEquals(
+                "Explicit bundled_meshy key should select rigged Meshy GLB for $role",
+                CoachV2Spec.COACH_MESHY_ASSET_PATH,
+                CoachV2Spec.assetPathForRole(role, "bundled_meshy")
+            )
+        }
+
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val bytes = ctx.assets.open(CoachV2Spec.COACH_MESHY_ASSET_PATH).use { it.readBytes() }
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x46546C67, buf.getInt(0)) // glTF magic
+        assertEquals(2, buf.getInt(4)) // GLB v2
+        assertEquals(bytes.size, buf.getInt(8))
+
+        val jsonLen = buf.getInt(12)
+        val gltf = JSONObject(String(bytes, 20, jsonLen, Charsets.UTF_8))
+        assertEquals(24, gltf.getJSONArray("skins").getJSONObject(0).getJSONArray("joints").length())
+        assertEquals(3, gltf.getJSONArray("images").length())
+        val anims = gltf.getJSONArray("animations")
+        val animNames = List(anims.length()) { anims.getJSONObject(it).getString("name") }.toSet()
+        assertTrue(animNames.contains("Idle_9"))
+        assertTrue(animNames.contains("Agree_Gesture"))
+    }
+
+    @Test
+    fun portraitFramer_framesMeshyHeadAndShouldersNeverFeetAcrossAspects() {
+        // Real world-space bone positions derived from meeba_coach_meshy_rigged.glb (Armature scale=0.01 * IBM)
+        val head = floatArrayOf(0.0f, 1.4775f, -0.0312f)
+        val headTop = floatArrayOf(0.0189f, 1.7382f, 0.0026f)
+        val shoulderY = 1.345f
+        val facingFront = floatArrayOf(0.0f, 0.0f, 0.1316f)
+
+        listOf(0.75, 1.0, 1.45, 1.78).forEach { aspect ->
+            val f = CoachV2PortraitFramer.computeFromSkeleton(
+                headPos = head,
+                headTopPos = headTop,
+                shoulderY = shoulderY,
+                facingDir = facingFront,
+                aspect = aspect
+            )
+            val dist = f.eyeZ - f.targetZ
+            assertTrue("Camera must sit in front of +Z facing character (aspect=$aspect)", dist > 0.9)
+            val halfVisH = dist * kotlin.math.tan(Math.toRadians(f.fovVerticalDeg * 0.5))
+            val visBottomY = f.targetY - halfVisH
+            val visTopY = f.targetY + halfVisH
+
+            assertTrue("Head top (1.738m) must fit with headroom (visTop=$visTopY, aspect=$aspect)", visTopY > 1.78)
+            assertTrue("Face & neck (1.40-1.65m) must stay centered (targetY=${f.targetY})", f.targetY in 1.40..1.56)
+            assertTrue("Shoulders (1.345m) and upper chest must be visible (visBottom=$visBottomY)", visBottomY < 1.25)
+            assertTrue("Feet/shoes (0.0-0.14m) must remain well below viewport (visBottom=$visBottomY)", visBottomY > 0.70)
+        }
+
+        // Verify Agree_Gesture peak forward lean (Head.y=1.358..1.441, Top.y=1.698, Head.z=+0.158 with Hips X/Z locked)
+        val cardFraming = CoachV2PortraitFramer.computeFromSkeleton(head, headTop, shoulderY, facingFront, aspect = 1.45)
+        val leanDist = cardFraming.eyeZ - 0.158
+        val leanHalfH = leanDist * kotlin.math.tan(Math.toRadians(cardFraming.fovVerticalDeg * 0.5))
+        assertTrue("Peak Agree_Gesture lean must still keep hair/glasses inside frame", cardFraming.targetY + leanHalfH > 1.72)
+        assertTrue("Peak Agree_Gesture lean must still show shoulders/neck", cardFraming.targetY - leanHalfH < 1.22)
+    }
+
+    @Test
+    fun cullingPolicy_disablesFrustumCullingForMeshyScaledArmatureRig() {
+        // Meshy unskinned culling AABB is scaled by Armature (0.01) -> y = [0.0, 0.0175m].
+        val meshyRawBboxMaxY = 0.0175f
+        val head = floatArrayOf(0.0f, 1.4775f, -0.0312f)
+        val headTop = floatArrayOf(0.0189f, 1.7382f, 0.0026f)
+        val f = CoachV2PortraitFramer.computeFromSkeleton(
+            headPos = head,
+            headTopPos = headTop,
+            shoulderY = 1.345f,
+            facingDir = floatArrayOf(0.0f, 0.0f, 0.1316f),
+            aspect = 1.4
+        )
+        val distAtOrigin = f.eyeZ // z=0
+        val frustumBottomAtOrigin = f.eyeY + (f.targetY - f.eyeY) * (distAtOrigin / (f.eyeZ - f.targetZ)) -
+            distAtOrigin * kotlin.math.tan(Math.toRadians(f.fovVerticalDeg * 0.5))
+        // Regression proof: without disabling culling, Filament skips drawing the entire Coach!
+        assertTrue(
+            "Unskinned Meshy AABB maxY ($meshyRawBboxMaxY) sits well below portrait frustum bottom ($frustumBottomAtOrigin)",
+            meshyRawBboxMaxY < frustumBottomAtOrigin
+        )
+
+        assertTrue(
+            CoachV2CullingPolicy.shouldDisableFrustumCulling(
+                isFullBodyRig = true,
+                rawBboxHeight = meshyRawBboxMaxY,
+                skeletonHeadY = head[1]
+            )
+        )
+        assertTrue(
+            CoachV2CullingPolicy.shouldDisableFrustumCulling(
+                isFullBodyRig = false,
+                rawBboxHeight = meshyRawBboxMaxY,
+                skeletonHeadY = head[1]
+            )
+        )
+        // Normal scale-1.0 bust rollback GLB (meeba_coach_v2.glb height ~0.868m) keeps culling enabled.
+        assertFalse(
+            CoachV2CullingPolicy.shouldDisableFrustumCulling(
+                isFullBodyRig = false,
+                rawBboxHeight = 0.868f,
+                skeletonHeadY = 0.62f
+            )
+        )
+    }
+
+    @Test
+    fun boundsNormalizer_expandsMeshyScaledArmatureBoxAndGuardsInvalidInputs() {
+        val box = CoachV2BoundsNormalizer.computeExpandedLocalBox(
+            worldScaleX = 0.01f,
+            worldScaleY = 0.01f,
+            worldScaleZ = 0.01f,
+            headWorldX = 0.0f,
+            headWorldZ = -0.0312f,
+            headTopWorldY = 1.7382f
+        )!!
+        // Transform back through Armature scale (0.01) to prove true world-space bounds cover full Coach body.
+        val worldMinY = (box.centerY - box.halfExtentY) * 0.01f
+        val worldMaxY = (box.centerY + box.halfExtentY) * 0.01f
+        val worldMinX = (box.centerX - box.halfExtentX) * 0.01f
+        val worldMaxX = (box.centerX + box.halfExtentX) * 0.01f
+        val worldMinZ = (box.centerZ - box.halfExtentZ) * 0.01f
+        val worldMaxZ = (box.centerZ + box.halfExtentZ) * 0.01f
+
+        assertTrue("Expected worldMinY <= -0.10, got $worldMinY", worldMinY <= -0.10f)
+        assertTrue("Expected worldMaxY >= 2.00, got $worldMaxY", worldMaxY >= 2.00f)
+        assertTrue("Expected world X span to cover gesturing arms", worldMinX <= -0.90f && worldMaxX >= 0.90f)
+        assertTrue("Expected world Z span to cover Agree_Gesture forward lean", worldMinZ <= -0.90f && worldMaxZ >= 0.90f)
+
+        // Reject degenerate/non-finite scales
+        assertEquals(null, CoachV2BoundsNormalizer.computeExpandedLocalBox(0f, 0.01f, 0.01f, 0f, 0f, 1.74f))
+        assertEquals(null, CoachV2BoundsNormalizer.computeExpandedLocalBox(Float.NaN, 0.01f, 0.01f, 0f, 0f, 1.74f))
+
+        // Validate plausible human head guards against stale unscaled cm coordinates (e.g. 147.75) or floor origin (0)
+        assertTrue(CoachV2BoundsNormalizer.isPlausibleHumanHead(floatArrayOf(0f, 1.4775f, -0.0312f)))
+        assertFalse(CoachV2BoundsNormalizer.isPlausibleHumanHead(floatArrayOf(0f, 147.75f, -3.12f)))
+        assertFalse(CoachV2BoundsNormalizer.isPlausibleHumanHead(floatArrayOf(0f, 0.0175f, 0f)))
+        assertFalse(CoachV2BoundsNormalizer.isPlausibleHumanHead(floatArrayOf(Float.NaN, 1.48f, 0f)))
+
+        // Finite matrix check
+        assertTrue(CoachV2BoundsNormalizer.areAllFinite(FloatArray(16) { it.toFloat() }))
+        assertFalse(CoachV2BoundsNormalizer.areAllFinite(FloatArray(16) { if (it == 12) Float.POSITIVE_INFINITY else 0f }))
+    }
 }

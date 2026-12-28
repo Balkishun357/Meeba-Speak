@@ -1085,7 +1085,7 @@ class MeebaRepository(
                 put("recommendedNextStep", decision.recommendedNextStep.take(400))
                 put("screenedBy", decision.screenedBy.take(100))
                 val expireAtMillis = System.currentTimeMillis() +
-                    (SafetyPolicyConstants.DEFAULT_RETENTION_DAYS * 24L * 60L * 60L * 1000L)
+                    (com.example.config.RemoteAppConfigStore.effectiveSafetyRetentionDays() * 24L * 60L * 60L * 1000L)
                 put("expireAt", com.google.firebase.Timestamp(java.util.Date(expireAtMillis)))
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
@@ -1129,7 +1129,7 @@ class MeebaRepository(
     }
 
     suspend fun purgeExpiredSafetyLogs(
-        retentionDays: Long = SafetyPolicyConstants.DEFAULT_RETENTION_DAYS
+        retentionDays: Long = com.example.config.RemoteAppConfigStore.effectiveSafetyRetentionDays()
     ): Result<Int> {
         var docPath = "users/unknown/safetyAuditLogs"
         return try {
@@ -1154,26 +1154,38 @@ class MeebaRepository(
         }
     }
 
-    fun observeGuardianPreferences(userId: String): Flow<GuardianPreferences> = flow {
+    fun observeGuardianPreferencesChecked(userId: String): Flow<Result<GuardianPreferences>> = flow {
         require(userId.isNotBlank())
+        val path = "users/$userId/guardianSettings/preferences"
         emitAll(
             guardianSettingsDoc(userId)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObject(
-                        GuardianPreferences::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ) ?: GuardianPreferences(userId = userId)
+                    Result.success(
+                        snapshot.toObject(
+                            GuardianPreferences::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        ) ?: GuardianPreferences(userId = userId)
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
-                    emit(GuardianPreferences(userId = userId))
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    emit(Result.failure(firestoreError ?: error))
                 }
         )
     }
+
+    fun observeGuardianPreferences(userId: String): Flow<GuardianPreferences> =
+        observeGuardianPreferencesChecked(userId).map { result ->
+            result.getOrDefault(GuardianPreferences(userId = userId))
+        }
 
     suspend fun saveGuardianPreferences(
         safeguardingAlertsEnabled: Boolean,
@@ -1185,39 +1197,62 @@ class MeebaRepository(
         return try {
             val uid = requireUserId()
             val prefRef = guardianSettingsDoc(uid)
+            val consentRef = consentRecordsCollection(uid).document()
             docPath = prefRef.path
-            val existing = prefRef.get().await()
-            if (existing.exists()) {
-                prefRef.update(
-                    mapOf(
+            db.runTransaction { transaction ->
+                val existing = transaction.get(prefRef)
+                val existingConsentTs = existing.getTimestamp("consentUpdatedAt")
+                val existingCreatedAt = existing.getTimestamp("createdAt")
+                val shouldStampConsent =
+                    consentAction != ConsentAction.UPDATED ||
+                        (aiProcessingConsentGranted && existingConsentTs == null)
+
+                if (existing.exists()) {
+                    val updates = mutableMapOf<String, Any>(
                         "safeguardingAlertsEnabled" to safeguardingAlertsEnabled,
                         "routineBlockSummaryEnabled" to routineBlockSummaryEnabled,
                         "aiProcessingConsentGranted" to aiProcessingConsentGranted,
                         "consentPolicyVersion" to SafetyPolicyConstants.CONSENT_POLICY_VERSION,
-                        "consentUpdatedAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            } else {
-                prefRef.set(
+                    if (shouldStampConsent) {
+                        updates["consentUpdatedAt"] = FieldValue.serverTimestamp()
+                    }
+                    if (existingCreatedAt == null) {
+                        updates["createdAt"] = FieldValue.serverTimestamp()
+                    }
+                    transaction.update(prefRef, updates)
+                } else {
+                    transaction.set(
+                        prefRef,
+                        mapOf(
+                            "userId" to uid,
+                            "safeguardingAlertsEnabled" to safeguardingAlertsEnabled,
+                            "routineBlockSummaryEnabled" to routineBlockSummaryEnabled,
+                            "aiProcessingConsentGranted" to aiProcessingConsentGranted,
+                            "consentPolicyVersion" to SafetyPolicyConstants.CONSENT_POLICY_VERSION,
+                            "consentUpdatedAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+
+                transaction.set(
+                    consentRef,
                     mapOf(
                         "userId" to uid,
+                        "action" to consentAction.value,
+                        "scope" to GuardianConsentPolicy.AI_PROCESSING_PURPOSE_SCOPE,
+                        "policyVersion" to SafetyPolicyConstants.CONSENT_POLICY_VERSION,
+                        "aiProcessingEnabled" to aiProcessingConsentGranted,
                         "safeguardingAlertsEnabled" to safeguardingAlertsEnabled,
-                        "routineBlockSummaryEnabled" to routineBlockSummaryEnabled,
-                        "aiProcessingConsentGranted" to aiProcessingConsentGranted,
-                        "consentPolicyVersion" to SafetyPolicyConstants.CONSENT_POLICY_VERSION,
-                        "consentUpdatedAt" to FieldValue.serverTimestamp(),
+                        "source" to "parent-app",
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
-            }
-            recordConsentRecord(
-                uid = uid,
-                action = consentAction,
-                aiProcessingEnabled = aiProcessingConsentGranted,
-                safeguardingAlertsEnabled = safeguardingAlertsEnabled
-            )
+                )
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1225,27 +1260,6 @@ class MeebaRepository(
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
-    }
-
-    private suspend fun recordConsentRecord(
-        uid: String,
-        action: ConsentAction,
-        aiProcessingEnabled: Boolean,
-        safeguardingAlertsEnabled: Boolean
-    ) {
-        consentRecordsCollection(uid).document().set(
-            mapOf(
-                "userId" to uid,
-                "action" to action.value,
-                "scope" to GuardianConsentPolicy.AI_PROCESSING_PURPOSE_SCOPE,
-                "policyVersion" to SafetyPolicyConstants.CONSENT_POLICY_VERSION,
-                "aiProcessingEnabled" to aiProcessingEnabled,
-                "safeguardingAlertsEnabled" to safeguardingAlertsEnabled,
-                "source" to "parent-app",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
     }
 
     suspend fun upsertNotificationToken(token: String, appVersion: String = "1.0"): Result<Unit> {
@@ -1388,7 +1402,7 @@ class MeebaRepository(
                 routineBlockSummaryEnabled = false,
                 aiProcessingConsentGranted = false,
                 consentAction = ConsentAction.REVOKED
-            )
+            ).getOrThrow()
             // Step 2: Delete all learners + linked subcollections + linked safety logs.
             val learnersSnap = learnersCollection(uid).get().await()
             for (doc in learnersSnap.documents) {

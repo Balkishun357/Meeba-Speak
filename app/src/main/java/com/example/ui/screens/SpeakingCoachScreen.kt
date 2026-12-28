@@ -73,6 +73,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.config.RemoteAppConfigStore
+import com.example.data.AIRoleRegistry
 import com.example.ai.LiveConnectionPhase
 import com.example.ai.LiveConversationFeatureGate
 import com.example.audio.RoleVoiceCapabilities
@@ -124,6 +127,8 @@ fun SpeakingCoachScreen(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val remoteSnapshot by RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
+    val coachRoleDef = remember(remoteSnapshot) { AIRoleRegistry.roleById(AIRoleId.COACH) }
 
     var selectedTopic by remember(learner.id, missionTopic) {
         mutableStateOf(missionTopic?.takeIf { it.isNotBlank() } ?: SpeakingCoachConstants.SUGGESTED_TOPICS.first())
@@ -594,11 +599,11 @@ fun SpeakingCoachScreen(
                                             }
                                             Column {
                                                 Text(
-                                                    text = "AI Public Speaking Coach",
+                                                    text = coachRoleDef.title,
                                                     style = MaterialTheme.typography.titleLarge
                                                 )
                                                 Text(
-                                                    text = "No rush, no secrets, no long lectures.",
+                                                    text = coachRoleDef.tagline,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )

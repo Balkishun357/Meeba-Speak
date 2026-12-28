@@ -60,13 +60,21 @@ object CoachAvatarFeatureGate {
         pocFlagOverride: Boolean = ENABLE_AI_COACH_3D_AVATAR_POC,
         remoteFlagOverride: Boolean = isRemoteAvatarFlagEnabled,
         allowRemainingLiveRoles: Boolean = LiveConversationFeatureGate.ENABLE_LIVE_ALL_ROLES_PREVIEW
-    ): Boolean = isAvatarFeatureEnabled(
-        pocFlagOverride = pocFlagOverride,
-        remoteFlagOverride = remoteFlagOverride
-    ) && LiveConversationFeatureGate.isLiveEnabledForRole(
-        roleId = roleId,
-        allowRemainingRoles = allowRemainingLiveRoles
-    )
+    ): Boolean {
+        val baseEnabled = isAvatarFeatureEnabled(
+            pocFlagOverride = pocFlagOverride,
+            remoteFlagOverride = remoteFlagOverride
+        )
+        val roleCfg = com.example.config.RemoteAppConfigStore.roleConfig(roleId)
+        val roleAvatarAllowed = com.example.config.RemoteAppConfigPolicy.isRoleAvatar3dAllowed(
+            roleConfig = roleCfg,
+            globalRemoteFlag = baseEnabled
+        )
+        return roleAvatarAllowed && LiveConversationFeatureGate.isLiveEnabledForRole(
+            roleId = roleId,
+            allowRemainingRoles = allowRemainingLiveRoles
+        )
+    }
 
     /**
      * Fetches the `enable_coach_3d_avatar` boolean flag from Firebase Remote Config with a safe

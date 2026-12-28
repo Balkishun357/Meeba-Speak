@@ -632,12 +632,25 @@ service cloud.firestore {
         settingId == 'preferences' &&
         isValidGuardianPreferences(incoming(), userId) &&
         incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
-          'aiProcessingConsentGranted', 'consentPolicyVersion',
-          'consentUpdatedAt', 'updatedAt'
-        ]);
+        (
+          (
+            ('createdAt' in existing()) &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
+              'aiProcessingConsentGranted', 'consentPolicyVersion',
+              'consentUpdatedAt', 'updatedAt'
+            ])
+          ) ||
+          (
+            !('createdAt' in existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'safeguardingAlertsEnabled', 'routineBlockSummaryEnabled',
+              'aiProcessingConsentGranted', 'consentPolicyVersion',
+              'consentUpdatedAt', 'createdAt', 'updatedAt'
+            ])
+          )
+        );
 
       allow delete: if isOwner(userId) && settingId == 'preferences';
     }
@@ -693,6 +706,29 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isOwner(userId) && isValidId(recordId);
+    }
+
+    // --- Published Remote App Configuration (Strictly Read-Only for Signed-In Clients) ---
+    // Admin writes happen exclusively through the Meeba Speak Console admin flow.
+    // `appConfigDrafts` and `appConfigAudit` remain strictly denied by default-deny.
+    match /appConfig/global {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    match /appConfig/storyTts {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    match /appConfig/featureFlags {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    match /appConfig/roles/items/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId);
+      allow list, write: if false;
     }
   }
 }

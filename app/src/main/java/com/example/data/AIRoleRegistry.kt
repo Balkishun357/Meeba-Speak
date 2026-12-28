@@ -438,15 +438,21 @@ object AIRoleRegistry {
         )
     )
 
-    fun roleById(id: AIRoleId): AIRoleDefinition =
-        roles.first { it.id == id }
+    fun roleById(id: AIRoleId): AIRoleDefinition {
+        val base = roles.first { it.id == id }
+        val remote = com.example.config.RemoteAppConfigStore.roleConfig(id)
+        return com.example.config.RemoteAppConfigPolicy.applyRoleOverrides(base, remote)
+    }
 
     fun stageProfile(stage: CurriculumStageConfig.CurriculumStage): StageRoleProfile =
         stageProfiles.getValue(stage)
 
     fun rolesForStage(stage: CurriculumStageConfig.CurriculumStage): List<AIRoleDefinition> {
         val allowed = stageProfile(stage).availableRoles.toSet()
-        return roles.filter { it.id in allowed }
+        return roles
+            .filter { it.id in allowed }
+            .filter { com.example.config.RemoteAppConfigStore.roleConfig(it.id)?.enabled != false }
+            .map { roleById(it.id) }
     }
 
     fun rolesForAgeBand(ageBand: String): List<AIRoleDefinition> =

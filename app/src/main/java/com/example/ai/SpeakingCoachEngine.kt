@@ -191,16 +191,22 @@ class SpeakingCoachEngine {
 
         val prompt = buildPrompt(sanitizedRequest, learnerName)
         return try {
+            val routing = RemoteEngineRoutingHelper.resolve("SpeakingCoachEngine")
+            if (!routing.enabled) {
+                return Result.failure(IllegalStateException("Speaking Coach is temporarily paused for updates."))
+            }
+            val primaryLvl = RemoteEngineRoutingHelper.primaryThinkingLevel(routing)
+            val fallbackLvl = RemoteEngineRoutingHelper.fallbackThinkingLevel(routing)
             val (usedModel, rawJson) = AiRetryAndFailoverExecutor.default.execute(
                 component = "SpeakingCoachEngine",
                 operation = "nextTurn",
-                primaryModel = PRIMARY_MODEL,
-                fallbackModel = FALLBACK_MODEL,
+                primaryModel = routing.primaryModel,
+                fallbackModel = routing.fallbackModel,
                 primaryTimeoutMs = PRIMARY_TIMEOUT_MS,
                 fallbackTimeoutMs = FALLBACK_TIMEOUT_MS,
                 onPrimaryCall = {
                     val buffer = StringBuilder()
-                    primaryModel.generateContentStream(prompt).collect { chunk ->
+                    buildModel(routing.primaryModel, primaryLvl).generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
                         if (!delta.isNullOrEmpty()) buffer.append(delta)
                     }
@@ -208,7 +214,7 @@ class SpeakingCoachEngine {
                 },
                 onFallbackCall = {
                     val buffer = StringBuilder()
-                    fallbackModel.generateContentStream(prompt).collect { chunk ->
+                    buildModel(routing.fallbackModel, fallbackLvl).generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
                         if (!delta.isNullOrEmpty()) buffer.append(delta)
                     }

@@ -88,6 +88,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.config.RemoteAppConfigPolicy
+import com.example.config.RemoteAppConfigStore
 import com.example.ai.LiveConnectionPhase
 import com.example.ai.LiveConversationFeatureGate
 import com.example.ai.LiveConversationUiState
@@ -173,8 +176,19 @@ fun RolePlaySessionScreen(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val roleDef = remember(session.roleId) { AIRoleRegistry.roleById(session.roleId) }
-    val voiceCap = remember(session.roleId) { RoleVoiceCapabilities.reportForRole(session.roleId, ttsReady = true) }
+    val remoteSnapshot by RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
+    val remoteRole = remoteSnapshot.roles[session.roleId]
+    val roleDef = remember(session.roleId, remoteSnapshot) { AIRoleRegistry.roleById(session.roleId) }
+    val voiceCap = remember(session.roleId, remoteSnapshot) { RoleVoiceCapabilities.reportForRole(session.roleId, ttsReady = true) }
+    val effectiveShortBadge = remember(session.roleId, remoteRole) {
+        RemoteAppConfigPolicy.effectiveShortBadge(session.roleId, remoteRole)
+    }
+    val effectiveDisplayNameHindi = remember(session.roleId, remoteRole) {
+        RemoteAppConfigPolicy.effectiveDisplayNameHindi(session.roleId, remoteRole)
+    }
+    val effectiveSimulationLabel = remember(session.roleId, remoteRole) {
+        RemoteAppConfigPolicy.effectiveSimulationLabel(session.roleId, remoteRole)
+    }
 
     val ttsSpeaker = remember(context) { RoleTtsSpeaker(context) }
     val audioRecorder = remember(context) { SpeakingAudioRecorder(context) }
@@ -354,7 +368,7 @@ fun RolePlaySessionScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = session.roleId.simulationLabel,
+                                    text = effectiveSimulationLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = SoftLavenderFg
@@ -559,7 +573,7 @@ fun RolePlaySessionScreen(
                                                 )
                                                 liveSessionState.transcriptLines.takeLast(5).forEach { line ->
                                                     val prefix = if (line.speaker == LiveTranscriptSpeaker.AI_ROLE) {
-                                                        "${roleDef.id.shortBadge}: "
+                                                        "$effectiveShortBadge: "
                                                     } else {
                                                         "You: "
                                                     }
@@ -567,7 +581,7 @@ fun RolePlaySessionScreen(
                                                 }
                                                 if (liveSessionState.partialAiTranscript.isNotBlank()) {
                                                     Text(
-                                                        text = "${roleDef.id.shortBadge}: ${liveSessionState.partialAiTranscript}…",
+                                                        text = "$effectiveShortBadge: ${liveSessionState.partialAiTranscript}…",
                                                         style = MaterialTheme.typography.bodyMedium,
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
@@ -669,7 +683,7 @@ fun RolePlaySessionScreen(
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
-                                                    text = session.roleId.displayNameHindi,
+                                                    text = effectiveDisplayNameHindi,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -775,7 +789,7 @@ fun RolePlaySessionScreen(
                                                 } else {
                                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                                     Spacer(Modifier.width(8.dp))
-                                                    Text("Start ${roleDef.id.shortBadge} Practice")
+                                                    Text("Start $effectiveShortBadge Practice")
                                                 }
                                             }
                                         }
@@ -1107,7 +1121,7 @@ fun RolePlaySessionScreen(
                                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = VerifiedGreenFg)
                                         Text(
                                             text = if (fb?.evidenceSufficient == true) {
-                                                "${roleDef.id.shortBadge} Feedback"
+                                                "$effectiveShortBadge Feedback"
                                             } else {
                                                 "Session Wrapped Up"
                                             },
@@ -1203,7 +1217,9 @@ fun RolePlaySessionScreen(
                                             ) {
                                                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Try ${AIRoleRegistry.roleById(nextRecommendedRole).id.shortBadge}")
+                                                Text(
+                                                    "Try ${RemoteAppConfigPolicy.effectiveShortBadge(nextRecommendedRole, remoteSnapshot.roles[nextRecommendedRole])}"
+                                                )
                                             }
                                         }
                                         Button(

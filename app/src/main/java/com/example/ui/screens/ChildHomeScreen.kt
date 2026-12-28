@@ -32,7 +32,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.config.RemoteAppConfigPolicy
+import com.example.config.RemoteAppConfigStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +100,7 @@ fun ChildHomeScreen(
     onOpenStoryWorld: ((String?) -> Unit)? = null,
     onOpenRealLife: ((String) -> Unit)? = null
 ) {
+    val remoteSnapshot by RemoteAppConfigStore.snapshotFlow.collectAsStateWithLifecycle()
     val stage = CurriculumStageConfig.stageForBand(activeLearner.ageBand)
     val stageSpec = MeebaAgeTheme.rememberSpec(stage)
     val todayMission = remember(activeLearner.id, missions, evaluations.size) {
@@ -392,7 +397,7 @@ fun ChildHomeScreen(
             // Section 5 — Speaking Partners (age-filtered AI roles)
             if (onOpenRole != null) {
                 item(key = "speaking_partners") {
-                    val stageRoles = remember(stage) { AIRoleRegistry.rolesForStage(stage) }
+                    val stageRoles = remember(stage, remoteSnapshot.roles) { AIRoleRegistry.rolesForStage(stage) }
                     val rotation = unifiedReport?.weeklyPlan?.rotationPlan
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         MeebaSectionHeader(
@@ -466,9 +471,10 @@ fun ChildHomeScreen(
                                                 circular = true
                                             )
                                         }
+                                        val badgeLabel = RemoteAppConfigPolicy.effectiveShortBadge(role.id, remoteSnapshot.roles[role.id])
                                         Text(
-                                            text = role.id.shortBadge,
-                                            style = MeebaTypography.supporting(stage, role.id.shortBadge).copy(
+                                            text = badgeLabel,
+                                            style = MeebaTypography.supporting(stage, badgeLabel).copy(
                                                 fontWeight = FontWeight.Bold
                                             ),
                                             color = MeebaDesignTokens.MainText,

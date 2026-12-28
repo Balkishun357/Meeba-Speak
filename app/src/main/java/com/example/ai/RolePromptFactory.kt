@@ -44,9 +44,13 @@ object RolePromptFactory {
         val roleSpecificGuard = roleSpecificGuard(role.id)
 
         val safetyLines = role.safetyConstraints.joinToString("\n") { "- $it" }
+        val remoteRole = com.example.config.RemoteAppConfigStore.roleConfig(role.id)
+        val simLabel = com.example.config.RemoteAppConfigPolicy.effectiveSimulationLabel(role.id, remoteRole)
+        val voiceGuidance = com.example.config.RemoteAppConfigPolicy.effectiveVoiceGuidanceSuffix(remoteRole)
+        val voiceSection = if (voiceGuidance.isNotBlank()) "\n$voiceGuidance\n" else ""
 
         return """
-            SYSTEM ROLE: ${role.title} (${role.id.simulationLabel})
+            SYSTEM ROLE: ${role.title} ($simLabel)
             ACADEMY STAGE: ${stageProfile.academyDisplayName}
             VOCABULARY & TONE: ${stageProfile.vocabularyGuidance}
 
@@ -55,7 +59,7 @@ object RolePromptFactory {
             CONVERSATION STRATEGY: ${role.conversationStrategy}
             QUESTION STRATEGY: ${role.questionStrategy}
             FEEDBACK STRATEGY: ${role.feedbackStrategy}
-
+            $voiceSection
             $roleSpecificGuard
 
             NON-NEGOTIABLE SAFETY RULES:
@@ -240,9 +244,13 @@ object RolePromptFactory {
         }
 
         val roleSpecificGuard = roleSpecificGuard(role.id)
+        val remoteRole = com.example.config.RemoteAppConfigStore.roleConfig(role.id)
+        val simLabel = com.example.config.RemoteAppConfigPolicy.effectiveSimulationLabel(role.id, remoteRole)
+        val voiceGuidance = com.example.config.RemoteAppConfigPolicy.effectiveVoiceGuidanceSuffix(remoteRole)
+        val voiceSection = if (voiceGuidance.isNotBlank()) "\n            $voiceGuidance\n" else ""
 
         return """
-            SYSTEM ROLE: ${role.title} (${role.id.simulationLabel})
+            SYSTEM ROLE: ${role.title} ($simLabel)
             CHILD LEARNER: $learnerName — Stage: ${stageProfile.academyDisplayName} (${stage.displayRange})
             TOPIC: $topic
             LEARNING OBJECTIVE: $adaptedObjective
@@ -254,7 +262,7 @@ object RolePromptFactory {
             - Conversation strategy: $adaptedConversationStrategy
             - Question strategy: $adaptedQuestionStrategy
             - Vocabulary guidance: $adaptedVocabularyGuidance
-
+$voiceSection
             $roleSpecificGuard
 
             LANGUAGE RULE (HIGHEST PRIORITY — NEVER AUTO-SWITCH RESPONSE LANGUAGE):

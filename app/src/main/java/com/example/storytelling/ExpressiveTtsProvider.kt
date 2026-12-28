@@ -78,7 +78,9 @@ interface ExpressiveTtsProvider {
 class RemoteStoryTtsProxyProvider(
     override val providerType: TtsProviderType = TtsProviderType.GEMINI_CLOUD_PROXY,
     private val proxyEndpointUrl: String = DEFAULT_PROXY_ENDPOINT,
-    private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val modelOverride: String? = null,
+    private val readTimeoutMs: Long = 28_000L,
+    private val httpClient: OkHttpClient = defaultHttpClient(readTimeoutMs),
     private val maxRetries: Int = 1,
     private val retryBackoffMs: Long = 350L
 ) : ExpressiveTtsProvider {
@@ -118,6 +120,7 @@ class RemoteStoryTtsProxyProvider(
                 try {
                     val payload = JSONObject().apply {
                         put("provider", providerType.name)
+                        modelOverride?.takeIf { it.isNotBlank() }?.let { put("model", it) }
                         put("storyId", request.storyId)
                         request.learnerId?.takeIf { it.isNotBlank() }?.let { put("learnerId", it) }
                         put("segmentIndex", request.segment.segmentIndex)
@@ -125,7 +128,13 @@ class RemoteStoryTtsProxyProvider(
                         put("language", request.language)
                         put("narratorId", request.narrator.code)
                         put("voiceName", request.preferredCharacterVoice ?: request.narrator.geminiPrebuiltVoice)
-                        put("sarvamVoice", request.narrator.sarvamVoiceHint)
+                        put(
+                            "sarvamVoice",
+                            com.example.config.RemoteAppConfigStore.resolveSarvamNarrator(
+                                request.narrator.code,
+                                request.narrator.sarvamVoiceHint
+                            )
+                        )
                         put("chirpVoiceHi", request.narrator.chirp3VoiceHintHi)
                         put("chirpVoiceEn", request.narrator.chirp3VoiceHintEn)
                         put("speakerType", request.segment.speakerType.name)
@@ -239,9 +248,9 @@ class RemoteStoryTtsProxyProvider(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val RETRYABLE_CODES = setOf(429, 500, 502, 503, 504)
 
-        private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        private fun defaultHttpClient(readTimeoutMs: Long = 28_000L): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(28, TimeUnit.SECONDS)
+            .readTimeout(readTimeoutMs.coerceIn(5_000L, 60_000L), TimeUnit.MILLISECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
             .build()
 
@@ -419,30 +428,51 @@ data class TtsRoutingConfig(
         "hinglish" to TtsProviderType.SARVAM_BULBUL_PROXY
     ),
     val benchmarkOnlyProvider: TtsProviderType? = null,
-    val proxyEndpointUrl: String = RemoteStoryTtsProxyProvider.DEFAULT_PROXY_ENDPOINT
+    val proxyEndpointUrl: String = RemoteStoryTtsProxyProvider.DEFAULT_PROXY_ENDPOINT,
+    val remoteCloudEnabled: Boolean = com.example.config.RemoteAppConfigStore.effectiveStoryCloudTtsEnabled()
 ) {
     fun orderedProvidersFor(language: String): List<TtsProviderType> {
+        if (!remoteCloudEnabled) return emptyList()
         if (benchmarkOnlyProvider != null && benchmarkOnlyProvider != TtsProviderType.ANDROID_ON_DEVICE_FALLBACK) {
             return listOf(benchmarkOnlyProvider)
         }
+        val remoteProviders = com.example.config.RemoteAppConfigPolicy.orderedEnabledStoryTtsProviders(
+            com.example.config.RemoteAppConfigStore.current.storyTts
+        ).mapNotNull { entry ->
+            TtsProviderType.entries.firstOrNull { it.name.equals(entry.id, ignoreCase = true) }
+        }.filter { it != TtsProviderType.ANDROID_ON_DEVICE_FALLBACK }
         val langKey = language.trim().lowercase()
         val preferred = perLanguageOverride[langKey] ?: primaryProvider
-        return listOfNotNull(preferred, primaryProvider, secondaryProvider)
-            .filter { it != TtsProviderType.ANDROID_ON_DEVICE_FALLBACK }
-            .distinct()
+        return buildList {
+            if (remoteProviders.isNotEmpty()) {
+                if (preferred in remoteProviders) add(preferred)
+                addAll(remoteProviders)
+            } else {
+                add(preferred)
+                add(primaryProvider)
+                secondaryProvider?.let { add(it) }
+            }
+        }.filter { it != TtsProviderType.ANDROID_ON_DEVICE_FALLBACK }.distinct()
     }
 
     fun buildRouter(
         language: String,
         cacheManager: StoryAudioCacheManager? = null
-    ): ExpressiveTtsRouter = ExpressiveTtsRouter(
-        neuralProviders = orderedProvidersFor(language).map { providerType ->
-            RemoteStoryTtsProxyProvider(
-                providerType = providerType,
-                proxyEndpointUrl = proxyEndpointUrl
-            )
-        },
-        cacheManager = cacheManager
-    )
+    ): ExpressiveTtsRouter {
+        val remoteById = com.example.config.RemoteAppConfigStore.current.storyTts.providers
+            .associateBy { it.id.uppercase() }
+        return ExpressiveTtsRouter(
+            neuralProviders = orderedProvidersFor(language).map { providerType ->
+                val cfg = remoteById[providerType.name.uppercase()]
+                RemoteStoryTtsProxyProvider(
+                    providerType = providerType,
+                    proxyEndpointUrl = proxyEndpointUrl,
+                    modelOverride = cfg?.model,
+                    readTimeoutMs = cfg?.timeoutMs ?: 28_000L
+                )
+            },
+            cacheManager = cacheManager
+        )
+    }
 }
 
